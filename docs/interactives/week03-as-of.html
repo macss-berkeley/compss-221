@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Build a customer table as of a date: every column from before the cutoff, the target from the days after it. See which orders each cell uses, and spot a column from the future.">
+<title>What did you know on July 1? · COMPSS 221</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Inter+Tight:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --berkeley:#002676; --ink:#1A1A1A; --paper:#FFFFFF; --card:#FFFFFF;
+    --gold:#FDBA12; --gold-soft:#FFF1CC; --blue-mid:#2A4D9B; --line:#DDDDDD;
+    --ok:#1E7D4E; --err:#B3403A; --code-bg:#0E1B45; --code-ink:#E8EDF6;
+    --known:#E6ECF7;
+    --serif:"Inter Tight","Inter",-apple-system,"Segoe UI",sans-serif;
+    --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+    --mono:"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *{ box-sizing:border-box; }
+  [hidden]{ display:none !important; }
+  html,body{ overflow-x:clip; }
+  body{ margin:0; color:var(--ink); background:var(--paper); font-family:var(--sans); font-size:16px; line-height:1.55; }
+  .wrap{ max-width:900px; margin:0 auto; padding:0 20px; }
+  a{ color:var(--blue-mid); }
+  code{ font-family:var(--mono); font-size:.88em; background:rgba(18,35,61,.06); padding:.08em .3em; border-radius:4px; }
+
+  .mast{ background:var(--berkeley); margin:0 calc(50% - 50vw); padding:12px calc(50vw - 50%); display:flex; justify-content:space-between; align-items:baseline; gap:14px; flex-wrap:wrap; }
+  .mast .brand{ color:#fff; font-size:.9rem; font-weight:600; }
+  .mast .brand .uc{ font-family:Georgia,"Times New Roman",serif; color:var(--gold); font-size:1.04rem; font-weight:700; margin-right:7px; }
+  .mast a{ color:#fff; font-weight:600; font-size:.83rem; text-decoration:none; border-bottom:1.5px solid rgba(255,255,255,.35); }
+  .mast a:hover{ border-bottom-color:var(--gold); }
+  .page-head{ background:var(--berkeley); margin:0 calc(50% - 50vw) 30px; padding:26px calc(50vw - 50%); border-bottom:5px solid var(--gold); color:#fff; }
+  .page-head h1{ font-family:var(--serif); font-weight:800; font-size:clamp(2rem,5vw,2.7rem); line-height:1.1; margin:0 0 12px; letter-spacing:-.015em; }
+  .page-head .promise{ margin:0 0 14px; max-width:64ch; color:rgba(255,255,255,.9); }
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; }
+  .chip{ display:inline-block; font-size:.78rem; font-weight:600; padding:5px 12px; border-radius:3px; line-height:1.2; }
+  .chip-gold{ background:var(--gold); color:var(--berkeley); }
+  .chip-outline{ border:1px solid rgba(255,255,255,.55); color:#fff; }
+
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:4px; box-shadow:0 1px 2px rgba(18,35,61,.05),0 8px 24px rgba(18,35,61,.06); padding:22px; margin:0 0 22px; }
+  .card h2{ font-family:var(--serif); font-weight:650; color:var(--berkeley); font-size:1.35rem; margin:0 0 6px; line-height:1.2; }
+  .hint{ font-size:.9rem; color:#51617B; margin:0 0 14px; max-width:70ch; }
+  .step{ display:inline-flex; width:24px; height:24px; border-radius:50%; background:var(--berkeley); color:#fff; font-size:.78rem; align-items:center; justify-content:center; margin-right:8px; vertical-align:2px; }
+  .brief{ background:var(--gold-soft); border-radius:4px; padding:10px 14px; margin:0 0 16px; font-size:.93rem; }
+
+  /* controls */
+  .controls{ display:flex; flex-wrap:wrap; gap:12px 22px; align-items:end; margin:0 0 12px; }
+  .ctl label, .ctl .lab{ display:block; font-size:.8rem; font-weight:600; color:#3B4A63; margin-bottom:4px; }
+  select{ font:500 .9rem var(--mono); padding:6px 8px; border:1px solid var(--line); border-radius:3px; background:#FAFAFA; }
+  .seg{ display:flex; gap:6px; }
+  .seg button{ font:500 .86rem var(--mono); padding:6px 11px; border:1px solid var(--line); background:#FAFAFA; border-radius:3px; cursor:pointer; }
+  .seg button[aria-pressed="true"]{ background:var(--berkeley); border-color:var(--berkeley); color:#fff; }
+  .check{ display:flex; align-items:center; gap:8px; font-size:.88rem; cursor:pointer; padding-bottom:6px; }
+  .check input{ width:17px; height:17px; accent-color:var(--err); }
+  .warnbar{ background:#FBECEB; border-left:4px solid var(--err); color:#7A2621; padding:8px 12px; font-size:.88rem; margin:0 0 10px; border-radius:2px; }
+  select:focus-visible, .seg button:focus-visible, .check input:focus-visible, td.cell:focus-visible, .opt:focus-visible, .btn:focus-visible{ outline:2px solid var(--gold); outline-offset:2px; }
+
+  /* timeline */
+  svg.timeline{ width:100%; height:auto; display:block; }
+  svg text{ font-family:var(--sans); font-size:11px; fill:#51617B; }
+  svg .lane{ font-weight:600; fill:var(--berkeley); font-family:var(--mono); font-size:12px; }
+  .legend{ display:flex; flex-wrap:wrap; gap:6px 16px; font-size:.79rem; color:#51617B; margin:6px 0 16px; }
+  .legend i{ display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-1px; }
+  .legend .z-known{ background:var(--known); border:1px solid #C8D3EA; }
+  .legend .z-target{ background:#FFE9A8; border:1px solid #EAD9AC; }
+  .legend .z-nodata{ background:repeating-linear-gradient(45deg,#EEE 0 3px,#fff 3px 6px); border:1px solid #DDD; }
+  .legend .d-order{ border-radius:50%; background:var(--berkeley); }
+  .legend .d-returned{ border-radius:50%; border:2px solid var(--berkeley); }
+  .legend .d-cancel{ color:var(--err); font-style:normal; font-weight:700; width:auto; }
+
+  /* table */
+  .tablewrap{ overflow-x:auto; }
+  table.asof{ border-collapse:collapse; width:100%; font-size:.86rem; }
+  table.asof th, table.asof td{ padding:6px 8px; border-bottom:1px solid #ECECEC; text-align:right; white-space:nowrap; font-family:var(--mono); }
+  table.asof th{ font-size:.72rem; color:#3B4A63; font-weight:500; vertical-align:bottom; }
+  table.asof th .tag{ display:block; font-family:var(--sans); font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; margin-bottom:3px; }
+  th.known .tag{ color:var(--blue-mid); } th.target .tag{ color:#8A6400; } th.leak .tag{ color:var(--err); }
+  th.target, td.target{ background:#FFF8E1; }
+  th.leak, td.leak{ background:#FBECEB; }
+  table.asof td:first-child, table.asof th:first-child{ text-align:left; }
+  td.cell{ cursor:pointer; }
+  td.cell:hover{ outline:1px solid #B8C0CE; }
+  td.cell.sel{ outline:2px solid var(--berkeley); outline-offset:-2px; font-weight:600; }
+  .null{ color:#9AA3B5; }
+  .explain{ margin:14px 0 0; padding:12px 14px; border-left:4px solid var(--gold); background:#FFFBF0; font-size:.93rem; }
+  .explain p{ margin:.25em 0; }
+  .explain .warn{ color:var(--err); }
+
+  .q{ border-top:1px solid var(--line); padding:16px 0 4px; }
+  .q:first-of-type{ border-top:0; padding-top:4px; }
+  .q h3{ font-family:var(--serif); font-size:1.05rem; color:var(--berkeley); margin:0 0 6px; }
+  .opts{ display:flex; flex-wrap:wrap; gap:8px; }
+  .opt{ font:500 .88rem var(--sans); padding:7px 14px; border:1.5px solid var(--line); background:#fff; border-radius:3px; cursor:pointer; text-align:left; }
+  .opt:hover{ border-color:var(--blue-mid); }
+  .opt.right{ border-color:var(--ok); background:#E8F4EE; color:var(--ok); }
+  .opt.wrong{ border-color:var(--err); background:#FBECEB; color:var(--err); }
+  .answer{ margin:10px 0 6px; font-size:.93rem; }
+  .btn{ font:600 .84rem var(--sans); padding:6px 12px; border:0; border-radius:3px; background:var(--berkeley); color:#fff; cursor:pointer; margin-top:6px; }
+  .btn:hover{ background:var(--blue-mid); }
+  pre.code{ background:var(--code-bg); color:var(--code-ink); font:.82rem/1.5 var(--mono); padding:14px 16px; border-radius:4px; overflow-x:auto; margin:0; }
+  .recap ul{ margin:.3em 0 0; padding-left:1.2em; }
+  .recap li{ margin:.35em 0; }
+  footer{ background:var(--berkeley); color:rgba(255,255,255,.85); margin:44px calc(50% - 50vw) 0; padding:20px calc(50vw - 50%) 26px; font-size:.85rem; }
+  footer a{ color:#fff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="mast"><span class="brand"><span class="uc">UC Berkeley</span>COMPSS 221 · Computing II</span><a href="../">All interactives</a></div>
+
+<header class="page-head">
+  <h1>What did you know on July 1?</h1>
+  <p class="promise">A table for a model is built "as of" a date. Every column comes from before that date. The target comes from the days after it. Move the date and watch which orders each cell may use, and catch a column that peeks at the future.</p>
+  <div class="chips">
+    <span class="chip chip-gold">Week 3</span>
+    <span class="chip chip-outline">10–15 min</span>
+    <span class="chip chip-outline">pairs with: Week 3 lesson, Part 4 · Lab 4</span>
+  </div>
+</header>
+
+<section class="card" aria-labelledby="h-build">
+  <h2 id="h-build"><span class="step">1</span>Build the table</h2>
+  <p class="brief"><b>The shop from Week 3.</b> On July 1, 2025 the marketing team wants to know which customers will order in the next 90 days. Lab 4 predicts it from one row per customer. Here are seven made-up customers with their orders; each one shows a way the table can go wrong.</p>
+  <div class="controls">
+    <div class="ctl"><label for="cutoff">As of (the cutoff)</label><select id="cutoff"></select></div>
+    <div class="ctl"><span class="lab" id="lab-days">Target window</span><div class="seg" role="group" aria-labelledby="lab-days" id="days"></div></div>
+    <label class="check"><input type="checkbox" id="leak"> add <code>orders_all_time</code>, a colleague's column</label>
+  </div>
+  <div class="warnbar" id="pastData" hidden></div>
+  <svg class="timeline" id="timeline" role="img" aria-label="Each customer's orders on a timeline, with the cutoff and the target window"></svg>
+  <div class="legend"><span><i class="z-known"></i>known on the cutoff</span><span><i class="z-target"></i>target window</span><span><i class="z-nodata"></i>no data yet</span><span><i class="d-order"></i>order</span><span><i class="d-returned"></i>returned order</span><span><i class="d-cancel">×</i>cancelled order</span></div>
+
+  <p class="hint"><b>Click any cell</b> to see which orders it uses: they get a gold ring on the timeline above.</p>
+  <div class="tablewrap"><table class="asof" id="table"></table></div>
+  <div class="explain" id="explain" aria-live="polite"></div>
+</section>
+
+<section class="card" aria-labelledby="h-qs">
+  <h2 id="h-qs"><span class="step">2</span>Predict, then check</h2>
+  <p class="hint">Pick an answer before you look. <b>Show it above</b> sets the date and selects the cell.</p>
+  <div id="questions"></div>
+</section>
+
+<section class="card recap" aria-labelledby="h-recap">
+  <h2 id="h-recap">What to remember</h2>
+  <ul>
+    <li>Pick the date first. The rows are the customers who existed on it: <code>where u.created_at &lt; date '2025-07-01'</code>.</li>
+    <li>Every column filters its source to before the date: <code>created_at &lt; date '2025-07-01'</code>. An order at 9:15 on July 1 is not before July 1.</li>
+    <li>The target comes from a window after the date: <code>&gt;= date '2025-07-01'</code> and <code>&lt; date '2025-07-01' + interval 90 days</code>. One day late is outside.</li>
+    <li>A column without a date filter, such as an all-time count, includes the orders the target counts. It scores well and is useless on July 1. Week 6 calls this leakage.</li>
+    <li>The window has to fit inside the data. A cutoff too close to the last day makes everyone look as if they stopped ordering, the same trap as the last cohort in Part 3.</li>
+  </ul>
+</section>
+
+<section class="card" aria-labelledby="h-nb">
+  <h2 id="h-nb">Any date, in the Week 3 workspace</h2>
+  <p class="hint">Paste this after the setup cells of the Week 3 workspace. It is Part 4 as one function of the cutoff. <code>as_of("2025-07-01")</code> gives back the lesson's 2,686 customers, 17.9% of whom ordered. Try <code>"2025-11-01"</code> and <code>"2025-12-01"</code>: the share drops to 13.5% and 8.7%, because the window runs past December 31.</p>
+  <pre class="code">def as_of(cutoff, days=90):
+    """The Week 3 table for any cutoff: columns from before it, the target from the days after."""
+    return sql(f"""
+        with past_orders as (
+            select user_id, count(*) as orders_before, max(created_at) as last_order
+            from orders
+            where created_at &lt; date '{cutoff}' and status &lt;&gt; 'Cancelled'
+            group by user_id
+        ),
+        past_spend as (
+            select user_id, sum(sale_price) as spend_before
+            from order_items
+            where created_at &lt; date '{cutoff}' and status not in ('Cancelled', 'Returned')
+            group by user_id
+        ),
+        next_orders as (
+            select distinct user_id
+            from orders
+            where created_at &gt;= date '{cutoff}'
+              and created_at &lt; date '{cutoff}' + interval {days} days
+              and status &lt;&gt; 'Cancelled'
+        )
+        select u.user_id,
+               date_diff('day', u.created_at, date '{cutoff}') as tenure_days,
+               coalesce(p.orders_before, 0) as orders_before,
+               round(coalesce(s.spend_before, 0), 2) as spend_before,
+               date_diff('day', p.last_order, date '{cutoff}') as days_since_last_order,
+               case when n.user_id is null then 0 else 1 end as ordered_next_90_days
+        from users u
+        left join past_orders p on u.user_id = p.user_id
+        left join past_spend s on u.user_id = s.user_id
+        left join next_orders n on u.user_id = n.user_id
+        where u.created_at &lt; date '{cutoff}'
+    """)
+
+
+table = as_of("2025-07-01")
+len(table), table["ordered_next_90_days"].mean().round(3)  # Check: 2686, 0.179</pre>
+</section>
+
+<footer>COMPSS 221 · UC Berkeley · CC BY 4.0 · Runs in your browser. Ungraded. · <a href="../">All COMPSS 221 interactives</a></footer>
+</div>
+
+<script type="module">
+import { CUSTOMERS, CUTOFFS, WINDOWS, DATA_END, asOf, windowPastData, addDays, dayNumber, minutes } from "./week03-as-of/model.mjs";
+
+const state = { cutoff: "2025-07-01", days: 90, leak: false, sel: { user: 101, col: "orders_before" } };
+const $ = (id) => document.getElementById(id);
+const fmt = (iso) => new Date(iso.slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const fmtShort = (iso) => new Date(iso.slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const orderById = Object.fromEntries(CUSTOMERS.flatMap((c) => c.orders.map((o) => [o.order_id, { ...o, user_id: c.user_id }])));
+const list = (xs) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
+const describe = (id) => { const o = orderById[id]; return `${fmt(o.at)}${o.at.slice(0, 10) === state.cutoff ? " " + o.at.slice(11) : ""}`; };
+
+/* ---------- controls ---------- */
+for (const c of CUTOFFS) $("cutoff").add(new Option(fmt(c), c));
+$("days").innerHTML = WINDOWS.map((d) => `<button data-d="${d}">${d} days</button>`).join("");
+$("cutoff").addEventListener("change", (e) => { state.cutoff = e.target.value; render(); });
+$("days").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { state.days = Number(b.dataset.d); render(); } });
+$("leak").addEventListener("change", (e) => {
+  state.leak = e.target.checked;
+  if (state.leak) state.sel = { user: 101, col: "orders_all_time" };
+  else if (state.sel.col === "orders_all_time") state.sel = { user: 101, col: "orders_before" };
+  render();
+});
+
+/* ---------- columns ---------- */
+const COLS = [
+  { key: "tenure_days", head: "tenure_days", kind: "known" },
+  { key: "orders_before", head: "orders_before", kind: "known" },
+  { key: "spend_before", head: "spend_before", kind: "known" },
+  { key: "days_since_last_order", head: "days_since_last_order", kind: "known" },
+  { key: "ordered_next", head: null, kind: "target" },
+  { key: "orders_all_time", head: "orders_all_time", kind: "leak" },
+];
+const TAG = { known: "known then", target: "target", leak: "uses the future" };
+
+let rows = [];
+function renderTable() {
+  rows = asOf(state.cutoff, state.days);
+  const cols = COLS.filter((c) => c.kind !== "leak" || state.leak);
+  if (!rows.some((r) => r.user_id === state.sel.user)) state.sel = { user: rows[0]?.user_id, col: state.sel.col };
+  if (!cols.some((c) => c.key === state.sel.col)) state.sel.col = "orders_before";
+  let h = `<thead><tr><th>user_id</th>${cols.map((c) => `<th class="${c.kind}"><span class="tag">${TAG[c.kind]}</span>${c.head ?? `ordered_next_${state.days}_days`}</th>`).join("")}</tr></thead><tbody>`;
+  for (const r of rows) {
+    h += `<tr><td>${r.user_id}</td>`;
+    for (const c of cols) {
+      const v = r[c.key].value;
+      const sel = state.sel.user === r.user_id && state.sel.col === c.key;
+      const shown = v === null ? '<span class="null">NULL</span>' : c.key === "spend_before" ? v.toFixed(2) : v;
+      h += `<td class="cell ${c.kind}${sel ? " sel" : ""}" tabindex="0" data-u="${r.user_id}" data-c="${c.key}">${shown}</td>`;
+    }
+    h += "</tr>";
+  }
+  const missing = CUSTOMERS.filter((c) => !rows.some((r) => r.user_id === c.user_id));
+  if (missing.length) h += `<tr><td colspan="${cols.length + 1}" style="text-align:left;font-family:var(--sans);color:#6B7890;font-size:.82rem">No row for ${list(missing.map((c) => String(c.user_id)))}: joined on or after the cutoff.</td></tr>`;
+  $("table").innerHTML = h + "</tbody>";
+}
+$("table").addEventListener("click", (e) => pick(e.target.closest("td.cell")));
+$("table").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(e.target.closest("td.cell")); } });
+function pick(td) {
+  if (!td) return;
+  state.sel = { user: Number(td.dataset.u), col: td.dataset.c };
+  render();
+  const again = document.querySelector(`td.cell[data-u="${state.sel.user}"][data-c="${state.sel.col}"]`);
+  if (again) again.focus({ preventScroll: true });
+}
+
+/* ---------- explanation ---------- */
+function renderExplain() {
+  const r = rows.find((x) => x.user_id === state.sel.user);
+  if (!r) { $("explain").innerHTML = "<p>No customers in the table yet: nobody had joined by this cutoff.</p>"; return; }
+  const c = CUSTOMERS.find((x) => x.user_id === r.user_id);
+  const cell = r[state.sel.col];
+  const cut = fmt(state.cutoff);
+  const end = addDays(state.cutoff, state.days);
+  const out = [`<p><b>Customer ${r.user_id}</b> (${c.note}), as of ${cut}.</p>`];
+  const ordersAt = (pred) => c.orders.filter(pred).map((o) => o.order_id);
+  const onDay = ordersAt((o) => o.at.slice(0, 10) === state.cutoff);
+  const cancelledBefore = ordersAt((o) => o.status === "Cancelled" && minutes(o.at) < minutes(state.cutoff));
+  switch (state.sel.col) {
+    case "tenure_days":
+      out.push(`<p>Joined ${fmt(c.joined)}, so <code>tenure_days</code> = <b>${cell.value}</b> days to the cutoff. Known on the day: the account existed.</p>`);
+      break;
+    case "orders_before":
+      out.push(`<p>Orders before ${cut} that were not cancelled: ${cell.used.length ? list(cell.used.map(describe)) : "none"}, so <b>${cell.value}</b>.</p>`);
+      if (cancelledBefore.length) out.push(`<p>The cancelled order on ${list(cancelledBefore.map(describe))} does not count.</p>`);
+      if (onDay.length) out.push(`<p>The order at ${orderById[onDay[0]].at.slice(11)} on ${cut} is not before ${cut}: <code>created_at &lt; date '${state.cutoff}'</code> stops at midnight. It counts toward the target instead.</p>`);
+      break;
+    case "spend_before": {
+      const returned = ordersAt((o) => o.status === "Returned" && minutes(o.at) < minutes(state.cutoff));
+      out.push(`<p>Spend on orders before ${cut} that were neither cancelled nor returned: <b>${cell.value.toFixed(2)}</b>${cell.used.length ? ` from ${list(cell.used.map(describe))}` : ""}.</p>`);
+      if (returned.length) out.push(`<p>The order on ${list(returned.map(describe))} was returned, so it counts in <code>orders_before</code> but not in the spend, as in the Week 3 query.</p>`);
+      break;
+    }
+    case "days_since_last_order":
+      if (cell.value === null) out.push(`<p>No order before ${cut}, so there is no last order and the value is <b>NULL</b>. Lab 4 fills it with <code>tenure_days</code>.</p>`);
+      else out.push(`<p>The last order before ${cut} was on ${describe(cell.used[0])}: <b>${cell.value}</b> days earlier. Later orders do not count, even if they happened.</p>`);
+      break;
+    case "ordered_next": {
+      out.push(`<p>Orders from ${cut} up to, not including, ${fmt(end)}, not cancelled: ${cell.used.length ? list(cell.used.map(describe)) : "none"}. So <code>ordered_next_${state.days}_days</code> = <b>${cell.value}</b>.</p>`);
+      const late = ordersAt((o) => o.status !== "Cancelled" && minutes(o.at) >= minutes(end) && dayNumber(o.at) - dayNumber(end) < 7);
+      if (late.length) out.push(`<p>The order on ${list(late.map(describe))} falls just after the window, so it does not count.</p>`);
+      const cancelledIn = ordersAt((o) => o.status === "Cancelled" && minutes(o.at) >= minutes(state.cutoff) && minutes(o.at) < minutes(end));
+      if (cancelledIn.length) out.push(`<p>The order on ${list(cancelledIn.map(describe))} was cancelled, so it does not count either.</p>`);
+      if (windowPastData(state.cutoff, state.days)) out.push(`<p class="warn">The window runs to ${fmt(end)}, but the data stop on ${fmt(DATA_END)}. A 0 here may only mean "no order yet".</p>`);
+      break;
+    }
+    case "orders_all_time": {
+      const after = cell.used.filter((id) => minutes(orderById[id].at) >= minutes(state.cutoff));
+      out.push(`<p>Every order that was not cancelled, whenever it happened: <b>${cell.value}</b>.</p>`);
+      if (after.length) {
+        const inTarget = after.filter((id) => r.ordered_next.used.includes(id));
+        const tail = inTarget.length
+          ? `Nobody knew about ${after.length === 1 ? "it" : "them"} on ${cut}, and ${inTarget.length === 1 && after.length === 1 ? "it is the order" : inTarget.length === 1 ? "one of them is the order" : "they include the orders"} that make${inTarget.length === 1 ? "s" : ""} the target 1. That is why this column separates the two groups so well.`
+          : `Nobody knew about ${after.length === 1 ? "it" : "them"} on ${cut}. None falls in the target window here, but the column still counts orders from after the cutoff.`;
+        out.push(`<p class="warn">${after.length === 1 ? "One of them" : `${after.length} of them`} (${list(after.map(describe))}) came on or after ${cut}. ${tail}</p>`);
+      }
+      else out.push(`<p>For this customer it happens to equal what was known on the day. For others it does not.</p>`);
+      break;
+    }
+  }
+  $("explain").innerHTML = out.join("");
+}
+
+/* ---------- timeline ---------- */
+function renderTimeline() {
+  const W = 860, L = 52, R = 12, laneH = 34, T = 22;
+  const start = dayNumber("2024-01-01"), stop = dayNumber("2026-04-01");
+  const x = (iso) => L + ((dayNumber(iso) - start) / (stop - start)) * (W - L - R);
+  const xm = (stamp) => L + ((minutes(stamp) / 1440 - start) / (stop - start)) * (W - L - R);
+  const H = T + CUSTOMERS.length * laneH + 22;
+  const cut = state.cutoff, end = addDays(cut, state.days), dataEnd = addDays(DATA_END, 1);
+  const r = rows.find((q) => q.user_id === state.sel.user);
+  const usedIds = new Set(r ? r[state.sel.col].used : []);
+  const selJoined = r && state.sel.col === "tenure_days";
+  let g = "";
+  g += `<rect x="${x("2024-01-01")}" y="${T - 6}" width="${x(cut) - x("2024-01-01")}" height="${H - T - 16}" fill="#E6ECF7"/>`;
+  g += `<rect x="${x(cut)}" y="${T - 6}" width="${x(end) - x(cut)}" height="${H - T - 16}" fill="#FFE9A8" fill-opacity=".8"/>`;
+  g += `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fff"/><line x1="0" y1="0" x2="0" y2="6" stroke="#E2E2E2" stroke-width="3"/></pattern></defs>`;
+  g += `<rect x="${x(dataEnd)}" y="${T - 6}" width="${x("2026-04-01") - x(dataEnd)}" height="${H - T - 16}" fill="url(#hatch)" opacity=".9"/>`;
+  g += `<text x="${(x(dataEnd) + W - R) / 2}" y="${T + 4}" text-anchor="middle">no data yet</text>`;
+  // month ticks
+  for (const m of ["2024-01-01", "2024-07-01", "2025-01-01", "2025-07-01", "2026-01-01"]) {
+    g += `<line x1="${x(m)}" x2="${x(m)}" y1="${T - 6}" y2="${H - 22}" stroke="#fff" stroke-width="1"/>`;
+    g += `<text x="${x(m)}" y="${H - 6}" text-anchor="middle">${new Date(m + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })}</text>`;
+  }
+  CUSTOMERS.forEach((c, i) => {
+    const y = T + i * laneH + laneH / 2;
+    const inTable = rows.some((q) => q.user_id === c.user_id);
+    const isSel = r && r.user_id === c.user_id;
+    g += `<g opacity="${inTable ? 1 : 0.4}">`;
+    g += `<text class="lane" x="4" y="${y + 4}"${isSel ? ' style="text-decoration:underline"' : ""}>${c.user_id}</text>`;
+    g += `<line x1="${x(c.joined)}" x2="${W - R}" y1="${y}" y2="${y}" stroke="#9AA3B5" stroke-width="1"/>`;
+    g += `<path d="M${x(c.joined)} ${y - 6} L${x(c.joined) + 5} ${y} L${x(c.joined)} ${y + 6} L${x(c.joined) - 5} ${y} Z" fill="${isSel && selJoined ? "#FDBA12" : "#9AA3B5"}" stroke="${isSel && selJoined ? "#002676" : "none"}"><title>${c.user_id} joined ${c.joined}</title></path>`;
+    if (!inTable) g += `<text x="${x(c.joined) + 9}" y="${y - 8}" style="font-size:10px">joined ${fmtShort(c.joined)}, after the cutoff: no row</text>`;
+    for (const o of c.orders) {
+      const ox = xm(o.at);
+      const used = isSel && usedIds.has(o.order_id);
+      if (used) g += `<circle cx="${ox}" cy="${y}" r="10" fill="none" stroke="#FDBA12" stroke-width="3.5"/>`;
+      const tip = `<title>Order ${o.order_id}: ${o.at}, ${o.status}, $${o.amount.toFixed(2)}</title>`;
+      if (o.status === "Cancelled") g += `<g stroke="#B3403A" stroke-width="2.4">${tip}<line x1="${ox - 5}" y1="${y - 5}" x2="${ox + 5}" y2="${y + 5}"/><line x1="${ox - 5}" y1="${y + 5}" x2="${ox + 5}" y2="${y - 5}"/></g>`;
+      else if (o.status === "Returned") g += `<circle cx="${ox}" cy="${y}" r="5" fill="#fff" stroke="#002676" stroke-width="2.2">${tip}</circle>`;
+      else g += `<circle cx="${ox}" cy="${y}" r="5.5" fill="#002676">${tip}</circle>`;
+    }
+    g += "</g>";
+  });
+  g += `<line x1="${x(cut)}" x2="${x(cut)}" y1="${T - 12}" y2="${H - 22}" stroke="#002676" stroke-width="2.5"/>`;
+  g += `<text x="${x(cut)}" y="${T - 14}" text-anchor="middle" style="font-weight:700;fill:#002676">${fmtShort(cut)}</text>`;
+  g += `<text x="${(x(cut) + x(end)) / 2}" y="${T + 4}" text-anchor="middle" style="fill:#8A6400;font-weight:600">${state.days} days</text>`;
+  const svg = $("timeline");
+  svg.setAttribute("viewBox", `0 -6 ${W} ${H + 6}`);
+  svg.innerHTML = g;
+}
+
+function render() {
+  $("cutoff").value = state.cutoff;
+  $("days").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.d) === state.days)));
+  $("leak").checked = state.leak;
+  const past = windowPastData(state.cutoff, state.days);
+  $("pastData").hidden = !past;
+  if (past) $("pastData").textContent = `The target window runs to ${fmt(addDays(state.cutoff, state.days))}, but the data stop on ${fmt(DATA_END)}. Orders in the rest of the window have not happened yet, so the target undercounts.`;
+  renderTable();
+  renderTimeline();
+  renderExplain();
+}
+
+/* ---------- questions ---------- */
+const QUESTIONS = [
+  {
+    title: "An order on the day itself",
+    ask: "Customer 103 ordered at 9:15 on July 1, 2025. In the July 1 table, where does that order count?",
+    options: ["In orders_before", "In the target", "In both"],
+    right: 1,
+    why: "<code>created_at &lt; date '2025-07-01'</code> means before midnight at the start of July 1, so 9:15 that morning is not before. The target starts with <code>&gt;= date '2025-07-01'</code>, so it counts there. Each order lands on exactly one side of the line.",
+    set: { cutoff: "2025-07-01", days: 90, leak: false, sel: { user: 103, col: "ordered_next" } },
+  },
+  {
+    title: "A new customer",
+    ask: "Customer 106 joined on August 10, 2025 and ordered five days later. What does the July 1 table say about them?",
+    options: ["A row with orders_before 0 and target 1", "Nothing: no row"],
+    right: 1,
+    why: "The rows are the customers who had an account on July 1: <code>where u.created_at &lt; date '2025-07-01'</code>. The team could not have emailed 106 on July 1. A row for them would teach the model that brand-new accounts with no orders often order soon.",
+    set: { cutoff: "2025-07-01", days: 90, leak: false, sel: { user: 101, col: "tenure_days" } },
+  },
+  {
+    title: "The colleague's column",
+    ask: "In the Week 3 lesson, the all-time order count separates the two groups far better than orders_before (5.30 against 1.31, compared with 2.71 against 1.25). Why?",
+    options: ["Customers who order again are more loyal", "It counts the very orders that make the target 1", "It has fewer missing values"],
+    right: 1,
+    why: "Customer 101 has 3 orders before July 1 and 5 in all: the 2 extra came after July 1, and one of them is the order that makes the target 1. The column contains part of the answer. A model would score well with it and could not be used on July 1, because those orders had not happened.",
+    set: { cutoff: "2025-07-01", days: 90, leak: true, sel: { user: 101, col: "orders_all_time" } },
+  },
+  {
+    title: "A later date",
+    ask: "You build the same table as of December 1, 2025. Customer 101's target is now 0. What does that tell you?",
+    options: ["101 stopped ordering", "Only that 101 did not order in December: the rest of the window is not in the data"],
+    right: 1,
+    why: "The window runs to March 1, 2026, and the data stop on December 31, 2025. Two thirds of it has not happened yet. On the real shop data the share who order again is 16.3% as of October 1, whose window still fits, and 8.7% as of December 1.",
+    set: { cutoff: "2025-12-01", days: 90, leak: false, sel: { user: 101, col: "ordered_next" } },
+  },
+];
+
+const qbox = $("questions");
+QUESTIONS.forEach((q, qi) => {
+  const div = document.createElement("div");
+  div.className = "q";
+  div.innerHTML = `<h3>${qi + 1}. ${q.title}</h3><p>${q.ask}</p>
+    <div class="opts">${q.options.map((o, i) => `<button class="opt" data-i="${i}">${o}</button>`).join("")}</div>
+    <div class="answer" hidden><p></p><button class="btn">Show it above</button></div>`;
+  const answer = div.querySelector(".answer");
+  div.querySelectorAll(".opt").forEach((b) => b.addEventListener("click", () => {
+    const i = Number(b.dataset.i);
+    div.querySelectorAll(".opt").forEach((x) => x.classList.remove("right", "wrong"));
+    b.classList.add(i === q.right ? "right" : "wrong");
+    div.querySelectorAll(".opt")[q.right].classList.add("right");
+    answer.querySelector("p").innerHTML = (i === q.right ? "<b>Right.</b> " : "<b>Not quite.</b> ") + q.why;
+    answer.hidden = false;
+  }));
+  answer.querySelector(".btn").addEventListener("click", () => {
+    Object.assign(state, structuredClone(q.set));
+    render();
+    $("h-build").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  qbox.appendChild(div);
+});
+
+render();
+</script>
+</body>
+</html>
