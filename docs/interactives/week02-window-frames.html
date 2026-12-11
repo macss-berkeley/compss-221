@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="See which rows a SQL window function uses for each row: partition by, order by, lag, and frames with rows or range.">
+<title>Which rows does each row see? · COMPSS 221</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Inter+Tight:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --berkeley:#002676; --ink:#1A1A1A; --paper:#FFFFFF; --card:#FFFFFF;
+    --gold:#FDBA12; --gold-soft:#FFF1CC; --blue-mid:#2A4D9B; --line:#DDDDDD;
+    --ok:#1E7D4E; --err:#B3403A; --code-bg:#0E1B45; --code-ink:#E8EDF6;
+    --serif:"Inter Tight","Inter",-apple-system,"Segoe UI",sans-serif;
+    --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+    --mono:"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *{ box-sizing:border-box; }
+  [hidden]{ display:none !important; }
+  html,body{ overflow-x:clip; }
+  body{ margin:0; color:var(--ink); background:var(--paper); font-family:var(--sans); font-size:16px; line-height:1.55; }
+  .wrap{ max-width:900px; margin:0 auto; padding:0 20px 0; }
+  a{ color:var(--blue-mid); }
+  code{ font-family:var(--mono); font-size:.88em; background:rgba(18,35,61,.06); padding:.08em .3em; border-radius:4px; }
+
+  /* masthead and header, as on the 211A pages */
+  .mast{ background:var(--berkeley); margin:0 calc(50% - 50vw); padding:12px calc(50vw - 50%); display:flex; justify-content:space-between; align-items:baseline; gap:14px; flex-wrap:wrap; }
+  .mast .brand{ color:#fff; font-size:.9rem; font-weight:600; }
+  .mast .brand .uc{ font-family:Georgia,"Times New Roman",serif; color:var(--gold); font-size:1.04rem; font-weight:700; margin-right:7px; }
+  .mast a{ color:#fff; font-weight:600; font-size:.83rem; text-decoration:none; border-bottom:1.5px solid rgba(255,255,255,.35); }
+  .mast a:hover{ border-bottom-color:var(--gold); }
+  .page-head{ background:var(--berkeley); margin:0 calc(50% - 50vw) 30px; padding:26px calc(50vw - 50%) 26px; border-bottom:5px solid var(--gold); color:#fff; }
+  .page-head h1{ font-family:var(--serif); font-weight:800; font-size:clamp(2rem,5vw,2.7rem); line-height:1.1; margin:0 0 12px; letter-spacing:-.015em; }
+  .page-head .promise{ margin:0 0 14px; max-width:64ch; color:rgba(255,255,255,.9); }
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; }
+  .chip{ display:inline-block; font-size:.78rem; font-weight:600; padding:5px 12px; border-radius:3px; line-height:1.2; }
+  .chip-gold{ background:var(--gold); color:var(--berkeley); }
+  .chip-outline{ border:1px solid rgba(255,255,255,.55); color:#fff; }
+
+  /* cards */
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:4px; box-shadow:0 1px 2px rgba(18,35,61,.05),0 8px 24px rgba(18,35,61,.06); padding:22px; margin:0 0 22px; }
+  .card h2{ font-family:var(--serif); font-weight:650; color:var(--berkeley); font-size:1.35rem; margin:0 0 6px; line-height:1.2; }
+  .hint{ font-size:.9rem; color:#51617B; margin:0 0 14px; max-width:70ch; }
+  .step{ display:inline-flex; width:24px; height:24px; border-radius:50%; background:var(--berkeley); color:#fff; font-size:.78rem; align-items:center; justify-content:center; margin-right:8px; vertical-align:2px; }
+
+  /* controls */
+  .controls{ display:grid; grid-template-columns:130px 1fr; gap:10px 14px; align-items:center; margin:0 0 16px; }
+  .controls .lab{ font-size:.82rem; font-weight:600; color:#3B4A63; }
+  .seg{ display:flex; flex-wrap:wrap; gap:6px; }
+  .seg button{ font:500 .84rem var(--mono); padding:6px 11px; border:1px solid var(--line); background:#FAFAFA; color:var(--ink); border-radius:3px; cursor:pointer; }
+  .seg button:hover{ border-color:#B8C0CE; }
+  .seg button[aria-pressed="true"]{ background:var(--berkeley); border-color:var(--berkeley); color:#fff; }
+  .seg button:disabled{ opacity:.4; cursor:not-allowed; }
+  .seg button:focus-visible, select:focus-visible, input:focus-visible, tr:focus-visible, .opt:focus-visible, .btn:focus-visible{ outline:2px solid var(--gold); outline-offset:2px; }
+  select{ font:500 .84rem var(--mono); padding:6px 8px; border:1px solid var(--line); border-radius:3px; background:#FAFAFA; max-width:100%; }
+  .nrow{ display:flex; align-items:center; gap:10px; font-size:.86rem; }
+  .nrow input{ width:200px; accent-color:var(--berkeley); }
+  .nrow output{ font-family:var(--mono); font-weight:500; min-width:5ch; }
+  .small-note{ font-size:.8rem; color:#6B7890; }
+  pre.sql{ background:var(--code-bg); color:var(--code-ink); font:.86rem/1.5 var(--mono); padding:14px 16px; border-radius:4px; overflow-x:auto; margin:0; white-space:pre-wrap; }
+  pre.sql .kw{ color:#9DB7F5; }
+  pre.sql .hl{ color:var(--gold); }
+
+  /* table */
+  .tablewrap{ overflow-x:auto; }
+  table{ border-collapse:collapse; width:100%; font-size:.88rem; }
+  th, td{ text-align:left; padding:6px 10px; border-bottom:1px solid #ECECEC; white-space:nowrap; }
+  th{ font-size:.74rem; text-transform:uppercase; letter-spacing:.06em; color:#51617B; font-weight:600; }
+  td.mono, th.mono{ font-family:var(--mono); }
+  th.result, td.result{ background:#F4F6FB; font-family:var(--mono); font-weight:500; text-align:right; }
+  tbody tr{ cursor:pointer; transition:opacity .15s ease, background .15s ease; }
+  tbody tr:hover td{ background:#F7F8FA; }
+  tbody tr.out{ opacity:.32; }
+  tbody tr.inframe td{ background:var(--gold-soft); }
+  tbody tr.inframe td.result{ background:#FBE3A0; }
+  tbody tr.current td{ box-shadow:inset 0 2px 0 var(--berkeley), inset 0 -2px 0 var(--berkeley); }
+  tbody tr.current td:first-child{ box-shadow:inset 2px 2px 0 var(--berkeley), inset 0 -2px 0 var(--berkeley); }
+  tbody tr.current td:last-child{ box-shadow:inset -2px 2px 0 var(--berkeley), inset 0 -2px 0 var(--berkeley); }
+  .tie{ color:var(--err); font-weight:700; margin-left:4px; }
+  .legend{ display:flex; flex-wrap:wrap; gap:14px; font-size:.8rem; color:#51617B; margin:10px 0 0; }
+  .legend span::before{ content:""; display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-1px; border-radius:2px; }
+  .legend .l-cur::before{ border:2px solid var(--berkeley); }
+  .legend .l-frame::before{ background:var(--gold-soft); border:1px solid #EAD9AC; }
+  .legend .l-out::before{ background:#E6E6E6; opacity:.6; }
+  .explain{ margin:14px 0 0; padding:12px 14px; border-left:4px solid var(--gold); background:#FFFBF0; font-size:.93rem; }
+  .explain p{ margin:.25em 0; }
+  .explain .warn{ color:var(--err); }
+
+  /* timeline */
+  svg.timeline{ width:100%; height:auto; display:block; margin:16px 0 0; }
+  svg.timeline text{ font-family:var(--sans); font-size:11px; fill:#51617B; }
+  svg.timeline .lane-label{ font-weight:600; fill:var(--berkeley); }
+
+  /* questions */
+  .q{ border-top:1px solid var(--line); padding:16px 0 4px; }
+  .q:first-of-type{ border-top:0; padding-top:4px; }
+  .q h3{ font-family:var(--serif); font-size:1.05rem; color:var(--berkeley); margin:0 0 6px; }
+  .q pre.sql{ margin:8px 0 10px; font-size:.82rem; }
+  .opts{ display:flex; flex-wrap:wrap; gap:8px; }
+  .opt{ font:500 .88rem var(--sans); padding:7px 14px; border:1.5px solid var(--line); background:#fff; border-radius:3px; cursor:pointer; }
+  .opt:hover{ border-color:var(--blue-mid); }
+  .opt.right{ border-color:var(--ok); background:#E8F4EE; color:var(--ok); }
+  .opt.wrong{ border-color:var(--err); background:#FBECEB; color:var(--err); }
+  .answer{ margin:10px 0 6px; font-size:.93rem; }
+  .btn{ font:600 .84rem var(--sans); padding:6px 12px; border:0; border-radius:3px; background:var(--berkeley); color:#fff; cursor:pointer; margin-top:6px; }
+  .btn:hover{ background:var(--blue-mid); }
+
+  .recap ul{ margin:.3em 0 0; padding-left:1.2em; }
+  .recap li{ margin:.35em 0; }
+  footer{ background:var(--berkeley); color:rgba(255,255,255,.85); margin:44px calc(50% - 50vw) 0; padding:20px calc(50vw - 50%) 26px; font-size:.85rem; }
+  footer a{ color:#fff; }
+  @media (max-width:640px){
+    .controls{ grid-template-columns:1fr; gap:4px; }
+    .controls .lab{ margin-top:8px; }
+    .controls > *{ min-width:0; }
+    select{ width:100%; }
+    .nrow input{ width:100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="mast"><span class="brand"><span class="uc">UC Berkeley</span>COMPSS 221 · Computing II</span><a href="../">All interactives</a></div>
+
+<header class="page-head">
+  <h1>Which rows does each row see?</h1>
+  <p class="promise">A window function keeps every row and adds a number computed from other rows. Which other rows? That depends on three parts of the <code style="background:rgba(255,255,255,.15);color:#fff">over (...)</code>: the partition, the order, and the frame. Change them here and watch the rows light up.</p>
+  <div class="chips">
+    <span class="chip chip-gold">Week 2</span>
+    <span class="chip chip-outline">10–15 min</span>
+    <span class="chip chip-outline">pairs with: Week 2 lesson · Lab 2</span>
+  </div>
+</header>
+
+<section class="card" aria-labelledby="h-query">
+  <h2 id="h-query"><span class="step">1</span>Build the window</h2>
+  <p class="hint">Twelve made-up speeches by three members, in the shape of the Week 2 speech log. Speeches 5 and 6 are by the same member on the same day.</p>
+  <div class="controls">
+    <span class="lab" id="lab-fn">Function</span>
+    <div class="seg" role="group" aria-labelledby="lab-fn" data-key="fn">
+      <button data-val="count">count(*)</button><button data-val="lag">lag(date)</button><button data-val="row_number">row_number()</button>
+    </div>
+    <span class="lab" id="lab-part">Partition by</span>
+    <div class="seg" role="group" aria-labelledby="lab-part" data-key="partition">
+      <button data-val="">nothing</button><button data-val="member">bioguide</button><button data-val="party">party</button>
+    </div>
+    <span class="lab" id="lab-order">Order by</span>
+    <div class="seg" role="group" aria-labelledby="lab-order" data-key="order">
+      <button data-val="date">date</button><button data-val="date_id">date, speech_id</button>
+    </div>
+    <label class="lab" for="frame">Frame</label>
+    <div>
+      <select id="frame"></select>
+      <div class="nrow" id="nrow" hidden><input type="range" id="n" min="1" max="30" value="7" aria-label="N"><output id="nout" for="n"></output></div>
+      <div class="small-note" id="frame-note"></div>
+    </div>
+  </div>
+  <pre class="sql" id="sql" aria-live="polite"></pre>
+</section>
+
+<section class="card" aria-labelledby="h-rows">
+  <h2 id="h-rows"><span class="step">2</span>Click a row to see its window</h2>
+  <p class="hint">The current row has a dark outline. Rows in its frame are gold. Rows in other partitions fade out: the window never sees them.</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th class="mono">speech_id</th><th class="mono">bioguide</th><th>member</th><th class="mono">party</th><th class="mono">date</th><th class="result mono" id="result-head">result</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <div class="legend"><span class="l-cur">current row</span><span class="l-frame">in the frame (or the row lag reads)</span><span class="l-out">other partition</span></div>
+  <div class="explain" id="explain" aria-live="polite"></div>
+  <svg class="timeline" id="timeline" role="img" aria-label="Timeline of the speeches, one lane per partition"></svg>
+</section>
+
+<section class="card" aria-labelledby="h-qs">
+  <h2 id="h-qs"><span class="step">3</span>Predict, then check</h2>
+  <p class="hint">Pick an answer before you look. Then press <b>Show it above</b> to set up the query and select the row.</p>
+  <div id="questions"></div>
+</section>
+
+<section class="card recap" aria-labelledby="h-recap">
+  <h2 id="h-recap">What to remember</h2>
+  <ul>
+    <li><code>partition by</code> splits the rows into groups. A row's window never reaches into another group. Leave it out and "the previous row" can belong to someone else.</li>
+    <li><code>order by</code> sets the order inside each partition. <code>lag</code> and <code>row_number</code> use only the order; they ignore any frame.</li>
+    <li>The frame picks which rows, around the current one, a function such as <code>count</code>, <code>sum</code> or <code>avg</code> uses. <code>rows</code> counts rows. <code>range</code> measures the value you order by, such as days.</li>
+    <li>With <code>order by</code> and no frame, SQL uses <code>range between unbounded preceding and current row</code>. Under <code>range</code>, "current row" includes every row with the same date. Add a tie-breaker such as <code>speech_id</code> if you want one row at a time.</li>
+    <li>When two rows tie on the order, SQL does not promise which comes first. A result that depends on that order can change between runs.</li>
+    <li>A column you could know on the day of a speech stops at <code>interval 1 day preceding</code>. That is the idea behind the Week 3 "as of" table.</li>
+  </ul>
+</section>
+
+<section class="card" aria-labelledby="h-duck">
+  <h2 id="h-duck">Try the same rows in DuckDB</h2>
+  <p class="hint">Paste this into a cell of the Week 2 workspace, after its setup cells. It makes this page's twelve speeches as a table called <code>toy</code>; then run any query from step 1 with <code>from toy</code>.</p>
+  <pre class="sql" id="duck"></pre>
+</section>
+
+<footer>COMPSS 221 · UC Berkeley · CC BY 4.0 · Runs in your browser. Ungraded. · <a href="../">All COMPSS 221 interactives</a></footer>
+</div>
+
+<script type="module">
+import { SPEECHES, MEMBERS, FRAMES, FUNCTIONS, compute, windowSql, effectiveFrame, effectiveOrder, dayNumber } from "./week02-window-frames/model.mjs";
+
+const state = { fn: "count", partition: "member", order: "date", frame: "default", n: 7, selected: 5 };
+const byId = Object.fromEntries(SPEECHES.map((s) => [s.speech_id, s]));
+const $ = (id) => document.getElementById(id);
+const short = (iso) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const list = (ids) => ids.length === 0 ? "none" : ids.length === 1 ? String(ids[0]) : ids.slice(0, -1).join(", ") + " and " + ids[ids.length - 1];
+const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+/* ---------- controls ---------- */
+const frameSel = $("frame");
+for (const [key, f] of Object.entries(FRAMES)) frameSel.add(new Option(f.label, key));
+
+document.querySelectorAll(".seg").forEach((seg) => {
+  seg.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    state[seg.dataset.key] = b.dataset.val || null;
+    render();
+  });
+});
+frameSel.addEventListener("change", () => {
+  state.frame = frameSel.value;
+  if (state.frame === "rows_n" && state.n > 5) state.n = 2;
+  if (FRAMES[state.frame].range && state.n < 7) state.n = 7;
+  render();
+});
+$("n").addEventListener("input", (e) => { state.n = Number(e.target.value); render(); });
+
+function syncControls() {
+  const fn = FUNCTIONS[state.fn];
+  const frame = effectiveFrame(state);
+  const order = effectiveOrder(state);
+  document.querySelectorAll(".seg").forEach((seg) => {
+    const key = seg.dataset.key;
+    seg.querySelectorAll("button").forEach((b) => {
+      const val = b.dataset.val || null;
+      const current = key === "order" ? order : state[key];
+      b.setAttribute("aria-pressed", String(val === current));
+      b.disabled = key === "order" && (frame === "no_order" || (fn.usesFrame && FRAMES[frame].range) ) && val === "date_id";
+    });
+  });
+  frameSel.value = state.frame;
+  frameSel.disabled = !fn.usesFrame;
+  const showN = fn.usesFrame && (frame === "rows_n" || FRAMES[frame].range);
+  $("nrow").hidden = !showN;
+  const nIn = $("n");
+  nIn.max = frame === "rows_n" ? 5 : 30;
+  nIn.value = state.n;
+  $("nout").textContent = frame === "rows_n" ? `N = ${state.n}` : `N = ${state.n} days`;
+  let note = "";
+  if (!fn.usesFrame) note = `${fn.sql} ignores the frame: it only needs the order.`;
+  else if (FRAMES[frame].range) note = "A range with a number of days needs one column to measure, so the order is date alone.";
+  else if (frame === "no_order") note = "No order by: every row's window is its whole partition.";
+  $("frame-note").textContent = note;
+}
+
+/* ---------- SQL ---------- */
+function renderSql() {
+  const w = windowSql(state).replace(/ (rows|range) between/, "\n                $1 between").replace(" and interval 1", "\n                          and interval 1").replace(") as ", ")\n         as ");
+  const body = esc(w)
+    .replace(/(partition by \w+)/, '<span class="hl">$1</span>')
+    .replace(/(order by [\w, ]+?)(?= rows| range|\)|$)/, '<span class="hl">$1</span>')
+    .replace(/((rows|range) between .*? (current row|preceding))(?=\))/, '<span class="hl">$1</span>');
+  $("sql").innerHTML = `<span class="kw">select</span> speech_id, bioguide, party, date,\n       ${body}\n<span class="kw">from</span> speech_log\n<span class="kw">order by</span> speech_id`;
+}
+
+/* ---------- table ---------- */
+let rowsResult;
+function renderTable() {
+  rowsResult = compute(state);
+  const fn = FUNCTIONS[state.fn];
+  $("result-head").textContent = fn.alias;
+  const cur = rowsResult.rows.find((r) => r.speech_id === state.selected);
+  const tb = $("rows");
+  tb.innerHTML = "";
+  for (const r of rowsResult.rows) {
+    const s = byId[r.speech_id];
+    const tr = document.createElement("tr");
+    tr.tabIndex = 0;
+    tr.dataset.id = s.speech_id;
+    if (!cur.partition.includes(s.speech_id)) tr.classList.add("out");
+    if (cur.frame.includes(s.speech_id)) tr.classList.add("inframe");
+    if (s.speech_id === state.selected) { tr.classList.add("current"); tr.setAttribute("aria-current", "true"); }
+    const val = r.value === null ? "NULL" : r.value;
+    tr.innerHTML = `<td class="mono">${s.speech_id}</td><td class="mono">${s.bioguide}</td><td>${s.name}</td><td class="mono">${s.party}</td><td class="mono">${s.date}</td><td class="result">${val}${r.tieMatters ? '<span class="tie" title="Depends on how SQL orders a tie">*</span>' : ""}</td>`;
+    tb.appendChild(tr);
+  }
+}
+$("rows").addEventListener("click", (e) => {
+  const tr = e.target.closest("tr");
+  if (tr) { state.selected = Number(tr.dataset.id); render(); tb_focus(); }
+});
+$("rows").addEventListener("keydown", (e) => {
+  const tr = e.target.closest("tr");
+  if (!tr) return;
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); state.selected = Number(tr.dataset.id); render(); tb_focus(); }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const next = Math.min(12, Math.max(1, Number(tr.dataset.id) + (e.key === "ArrowDown" ? 1 : -1)));
+    state.selected = next; render(); tb_focus();
+  }
+});
+function tb_focus() { const tr = document.querySelector(`#rows tr[data-id="${state.selected}"]`); if (tr) tr.focus({ preventScroll: true }); }
+
+/* ---------- explanation ---------- */
+function partitionName(s) {
+  if (state.partition === "member") return `${s.name}'s speeches`;
+  if (state.partition === "party") return `the ${s.party === "D" ? "Democrats'" : "Republicans'"} speeches`;
+  return "the whole table";
+}
+function renderExplain() {
+  const s = byId[state.selected];
+  const r = rowsResult.rows.find((x) => x.speech_id === state.selected);
+  const frame = effectiveFrame(state);
+  const order = effectiveOrder(state);
+  const out = [];
+  out.push(`<p><b>Speech ${s.speech_id}</b> (${s.name}, ${short(s.date)}). Partition: ${partitionName(s)}, ${r.partition.length} rows.</p>`);
+  if (state.fn === "count") {
+    out.push(`<p>Frame: speech${r.frame.length === 1 ? "" : "es"} ${list(r.frame)}, so <code>count(*)</code> = <b>${r.value}</b>.</p>`);
+    const peersOther = r.peers.filter((p) => p !== s.speech_id);
+    if (frame === "default" && order === "date" && peersOther.length) out.push(`<p>No frame here means <code>range between unbounded preceding and current row</code>. Under <code>range</code>, "current row" takes in every row with the same date, so speech ${list(peersOther)} counts too. Order by <code>date, speech_id</code> to count one row at a time.</p>`);
+    else if (frame === "default") out.push(`<p>No frame here means <code>range between unbounded preceding and current row</code>: every row so far, a running count.</p>`);
+    if (frame === "range_n") out.push(`<p>The frame covers ${short(new Date((dayNumber(s.date) - state.n) * 86400000).toISOString().slice(0, 10))} to ${short(s.date)}, whatever the number of rows in it.</p>`);
+    if (frame === "range_n_before") {
+      out.push(`<p>The frame covers ${short(new Date((dayNumber(s.date) - state.n) * 86400000).toISOString().slice(0, 10))} to ${short(new Date((dayNumber(s.date) - 1) * 86400000).toISOString().slice(0, 10))}: it stops the day before, so nothing from the day of the speech is used.${peersOther.length ? ` Speech ${list(peersOther)}, given the same day, stays out.` : ""}</p>`);
+    }
+    if (frame === "rows_n") out.push(`<p>The frame is this row and up to ${state.n} row${state.n === 1 ? "" : "s"} before it, however many days back they go.</p>`);
+    if (r.value === 0) out.push(`<p>No rows fall in the frame, so the count is 0.</p>`);
+  } else if (state.fn === "lag") {
+    if (r.value === null) out.push(`<p>This is the first row of its partition, so there is no previous row and <code>lag(date)</code> is <b>NULL</b>.</p>`);
+    else {
+      const prev = byId[r.frame[0]];
+      out.push(`<p><code>lag(date)</code> reads the row just before this one in its partition: speech ${prev.speech_id} (${prev.name}, ${short(prev.date)}), so the result is <b>${r.value}</b>.</p>`);
+      if (prev.bioguide !== s.bioguide) out.push(`<p class="warn">That speech is by ${prev.name}, not ${s.name}. Without <code>partition by bioguide</code>, "previous" means the previous row of ${state.partition ? "the whole party" : "the whole table"}.</p>`);
+    }
+  } else {
+    out.push(`<p>Speech ${s.speech_id} is row <b>${r.value}</b> of its partition, counting in date order.</p>`);
+  }
+  if (r.tieMatters) {
+    const tiedWith = SPEECHES.filter((t) => t.date === s.date && t.speech_id !== s.speech_id && r.partition.includes(t.speech_id)).map((t) => t.speech_id);
+    const tieText = tiedWith.length ? `Speech ${s.speech_id} shares its date with speech ${list(tiedWith)}` : `This row's answer depends on two rows that share a date`;
+    out.push(`<p class="warn">* ${tieText}. With <code>order by date</code> alone, SQL may put either first, so another run could give <b>${r.otherValue ?? "NULL"}</b>. Order by <code>date, speech_id</code> to settle it.</p>`);
+  }
+  $("explain").innerHTML = out.join("");
+}
+
+/* ---------- timeline ---------- */
+function renderTimeline() {
+  const svg = $("timeline");
+  const start = dayNumber("2024-01-01"), end = dayNumber("2024-02-12");
+  const W = 840, left = 96, right = 16, laneH = 40, top = 14;
+  const lanes = state.partition === "member" ? Object.keys(MEMBERS).map((k) => ({ key: k, label: MEMBERS[k].name }))
+    : state.partition === "party" ? [{ key: "D", label: "Democrats" }, { key: "R", label: "Republicans" }]
+    : [{ key: "all", label: "All speeches" }];
+  const laneOf = (s) => state.partition === "member" ? s.bioguide : state.partition === "party" ? s.party : "all";
+  const H = top + lanes.length * laneH + 26;
+  const x = (day) => left + ((day - start) / (end - start)) * (W - left - right);
+  const sel = byId[state.selected];
+  const r = rowsResult.rows.find((t) => t.speech_id === state.selected);
+  const frame = effectiveFrame(state);
+  let g = "";
+  lanes.forEach((ln, i) => {
+    const y = top + i * laneH + laneH / 2;
+    const active = laneOf(sel) === ln.key;
+    g += `<g opacity="${active ? 1 : 0.35}"><text class="lane-label" x="0" y="${y + 4}">${ln.label}</text><line x1="${left}" x2="${W - right}" y1="${y}" y2="${y}" stroke="#DDD"/></g>`;
+    if (active && state.fn === "count") {
+      let a = null, b = null;
+      if (frame === "range_n") { a = dayNumber(sel.date) - state.n; b = dayNumber(sel.date); }
+      else if (frame === "range_n_before") { a = dayNumber(sel.date) - state.n; b = dayNumber(sel.date) - 1; }
+      else if (r.frame.length) { const days = r.frame.map((id) => dayNumber(byId[id].date)); a = Math.min(...days); b = Math.max(...days); }
+      if (a !== null) {
+        const x1 = x(Math.max(a, start)) - 7, x2 = x(b) + 7;
+        g += `<rect x="${x1}" y="${y - 14}" width="${Math.max(14, x2 - x1)}" height="28" rx="4" fill="#FDBA12" fill-opacity=".22" stroke="#FDBA12"/>`;
+      }
+    }
+  });
+  // dots, stacked when two speeches in a lane share a date
+  const stack = {};
+  for (const s of SPEECHES) {
+    const li = lanes.findIndex((l) => l.key === laneOf(s));
+    const key = li + "|" + s.date;
+    const k = (stack[key] = (stack[key] ?? -1) + 1);
+    const y = top + li * laneH + laneH / 2 + (k ? 12 : 0) - (SPEECHES.filter((t) => laneOf(t) === laneOf(s) && t.date === s.date).length > 1 ? 6 : 0);
+    const inFrame = r.frame.includes(s.speech_id);
+    const inPart = r.partition.includes(s.speech_id);
+    const isCur = s.speech_id === state.selected;
+    const fill = isCur ? "#002676" : inFrame ? "#FDBA12" : "#fff";
+    g += `<circle cx="${x(dayNumber(s.date))}" cy="${y}" r="${isCur ? 6 : 5}" fill="${fill}" stroke="${inPart ? "#002676" : "#BBB"}" stroke-width="1.5" opacity="${inPart ? 1 : 0.45}"><title>Speech ${s.speech_id}, ${s.name}, ${s.date}</title></circle>`;
+  }
+  // weekly ticks
+  for (let d = start; d <= end; d += 7) {
+    const iso = new Date(d * 86400000).toISOString().slice(0, 10);
+    g += `<text x="${x(d)}" y="${H - 6}" text-anchor="middle">${short(iso)}</text><line x1="${x(d)}" x2="${x(d)}" y1="${top}" y2="${H - 20}" stroke="#F0F0F0"/>`;
+  }
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = g;
+}
+
+function render() {
+  syncControls();
+  renderSql();
+  renderTable();
+  renderExplain();
+  renderTimeline();
+}
+
+/* ---------- questions ---------- */
+const QUESTIONS = [
+  {
+    title: "Whose speech is the previous one?",
+    sql: "lag(date) over (order by date)",
+    ask: "What does this give for speech 4 (Chen, Jan 9)?",
+    options: ["NULL: it is Chen's first speech", "2024-01-05, Avila's speech", "2024-01-03"],
+    right: 1,
+    why: "Without <code>partition by</code>, the previous row is the previous row of the whole table, and that is Avila's speech on Jan 5. Add <code>partition by bioguide</code> and Chen's first speech gets NULL. In the Week 2 lesson, each member's gap between speeches needs the partition for the same reason.",
+    set: { fn: "lag", partition: null, order: "date", frame: "default", selected: 4 },
+  },
+  {
+    title: "A running count with a tie",
+    sql: "count(*) over (partition by bioguide order by date)",
+    ask: "Speech 5 is Avila's third speech, and she gave speech 6 the same day. What is the count for speech 5?",
+    options: ["3", "4"],
+    right: 1,
+    why: "With no frame, SQL uses <code>range between unbounded preceding and current row</code>. Under <code>range</code>, rows with the same date count as the current row, so speeches 5 and 6 both get 4. Order by <code>date, speech_id</code> and they get 3 and 4.",
+    set: { fn: "count", partition: "member", order: "date", frame: "default", selected: 5 },
+  },
+  {
+    title: "Rows or range?",
+    sql: "count(*) over (partition by bioguide order by date\n                rows between 2 preceding and current row)\n-- against\ncount(*) over (partition by bioguide order by date\n                range between interval 7 days preceding and current row)",
+    ask: "For speech 11 (Avila, Feb 6), what do the two give?",
+    options: ["3 and 3", "3 and 1", "1 and 1"],
+    right: 1,
+    why: "<code>rows</code> counts rows: the two before speech 11 are from January, but they are still the two rows before it, so 3. <code>range</code> measures days: nothing else by Avila falls between Jan 30 and Feb 6, so 1. Use <code>rows</code> for \"the last three months\" in a table with one row per month, and <code>range</code> when rows are events at uneven times.",
+    set: { fn: "count", partition: "member", order: "date", frame: "range_n", n: 7, selected: 11 },
+  },
+  {
+    title: "What was known that morning?",
+    sql: "count(*) over (partition by bioguide order by date\n                range between interval 30 days preceding\n                          and interval 1 day preceding)",
+    ask: "For speech 6 (Avila's second speech on Jan 10), how many speeches fall in the frame?",
+    options: ["2", "3", "4"],
+    right: 0,
+    why: "The frame runs from Dec 11 to Jan 9, so only speeches 1 and 3 count. Speech 5, from the same day, is left out, and so is speech 6 itself. Ending at <code>current row</code> would give 4, using rows you might not have had that morning. Week 3 builds a whole table this way, \"as of\" a date.",
+    set: { fn: "count", partition: "member", order: "date", frame: "range_n_before", n: 30, selected: 6 },
+  },
+];
+
+const qbox = $("questions");
+QUESTIONS.forEach((q, qi) => {
+  const div = document.createElement("div");
+  div.className = "q";
+  div.innerHTML = `<h3>${qi + 1}. ${q.title}</h3><pre class="sql">${esc(q.sql)}</pre><p>${q.ask}</p>
+    <div class="opts">${q.options.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join("")}</div>
+    <div class="answer" hidden><p></p><button class="btn">Show it above</button></div>`;
+  const answer = div.querySelector(".answer");
+  div.querySelectorAll(".opt").forEach((b) => b.addEventListener("click", () => {
+    const i = Number(b.dataset.i);
+    div.querySelectorAll(".opt").forEach((x) => x.classList.remove("right", "wrong"));
+    b.classList.add(i === q.right ? "right" : "wrong");
+    div.querySelectorAll(".opt")[q.right].classList.add("right");
+    answer.querySelector("p").innerHTML = (i === q.right ? "<b>Right.</b> " : "<b>Not quite.</b> ") + q.why;
+    answer.hidden = false;
+  }));
+  answer.querySelector(".btn").addEventListener("click", () => {
+    Object.assign(state, q.set);
+    render();
+    $("h-query").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  qbox.appendChild(div);
+});
+
+/* ---------- DuckDB snippet ---------- */
+$("duck").textContent = `con.sql("""
+    create or replace table toy as
+    select * from (values
+${SPEECHES.map((s) => `        (${s.speech_id}, '${s.bioguide}', '${s.party}', date '${s.date}')`).join(",\n")}
+    ) as t(speech_id, bioguide, party, date)
+""")
+sql("""
+    select *, count(*) over (partition by bioguide order by date) as n_in_frame
+    from toy
+    order by speech_id
+""")`;
+
+render();
+</script>
+</body>
+</html>

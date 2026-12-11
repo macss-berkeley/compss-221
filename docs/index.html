@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COMPSS 221 Interactives</title>
+<meta name="description" content="Short interactive practice pages for COMPSS 221: Computing II at UC Berkeley, covering SQL windows and dates, building tables for prediction, validation, and choosing thresholds.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Inter+Tight:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --berkeley:#002676; --ink:#1A1A1A; --paper:#FFFFFF; --card:#FFFFFF;
+  --gold:#FDBA12; --gold-soft:#FFF1CC; --blue-mid:#2A4D9B; --line:#DDDDDD;
+  --ok:#1E7D4E; --err:#B3403A; --code-bg:#0E1B45; --code-ink:#E8EDF6;
+  --serif:"Inter Tight","Inter",-apple-system,"Segoe UI",sans-serif;
+  --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:var(--sans);color:var(--ink);background:var(--paper);
+  line-height:1.6;font-size:16.5px;
+}
+.wrap{max-width:960px;margin:0 auto;padding:0 24px}
+/* ---------- header ---------- */
+header{padding:56px 0 0}
+.eyebrow{
+  font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+  font-size:.78rem;color:var(--blue-mid);
+}
+h1{
+  font-family:var(--serif);font-weight:600;color:var(--berkeley);
+  font-size:clamp(2.3rem,5.5vw,3.4rem);line-height:1.12;margin:.35rem 0 .8rem;
+  letter-spacing:-.01em;
+}
+h1 .amp{color:var(--gold);font-style:italic}
+.lede{max-width:640px;font-size:1.06rem;color:#3A4A63}
+.chips{display:flex;gap:10px;flex-wrap:wrap;margin:1.1rem 0 1.6rem}
+.chip{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:.8rem;font-weight:600;padding:5px 12px;border-radius:3px;
+}
+.chip-gold{background:var(--gold);color:var(--berkeley)}
+.chip-line{border:1.5px solid var(--line);color:#51607A;background:var(--card)}
+.rule{height:3px;background:var(--gold);border:0;margin:0 0 44px;border-radius:2px}
+/* ---------- how-to strip ---------- */
+.howto{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:46px;
+}
+.howto div{
+  background:var(--card);border:1px solid var(--line);border-radius:4px;
+  padding:14px 16px;font-size:.92rem;color:#3A4A63;
+}
+.howto b{display:block;color:var(--berkeley);font-size:.95rem;margin-bottom:2px}
+.howto .n{
+  font-family:var(--serif);color:var(--gold);font-weight:700;font-size:1.15rem;
+  margin-right:6px;
+}
+/* ---------- cards ---------- */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:56px}
+a.card{
+  display:flex;flex-direction:column;gap:10px;text-decoration:none;color:inherit;
+  background:var(--card);border:1px solid var(--line);border-radius:4px;
+  padding:22px 24px 20px;box-shadow:0 1px 2px rgba(18,35,61,.05);
+  transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  position:relative;overflow:hidden;
+}
+a.card::before{
+  content:"";position:absolute;top:0;right:0;width:28px;height:28px;background:var(--berkeley);
+  clip-path:polygon(0 0,100% 0,100% 100%);
+  transform:scale(0);transform-origin:top right;transition:transform .22s ease;
+}
+a.card:hover,a.card:focus-visible{
+  transform:translateY(-3px);box-shadow:0 10px 26px rgba(0,38,118,.13);
+  border-color:#C4C9D4;
+}
+a.card:hover::before,a.card:focus-visible::before{transform:scale(1)}
+a.card:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.card .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.week{
+  font-size:.72rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+  background:var(--gold-soft);color:#7A5A00;padding:3px 10px;border-radius:3px;
+}
+.mins{font-size:.72rem;font-weight:600;color:#51607A;border:1.5px solid var(--line);
+  padding:2.5px 10px;border-radius:3px}
+.card h2{
+  font-family:var(--serif);font-weight:600;color:var(--berkeley);
+  font-size:1.42rem;line-height:1.2;letter-spacing:-.005em;
+}
+.card p{font-size:.94rem;color:#3A4A63;flex:1}
+.card .go{
+  font-weight:600;font-size:.9rem;color:var(--berkeley);
+  display:inline-flex;align-items:center;gap:6px;
+}
+.card .go::after{content:"→";transition:transform .18s ease}
+a.card:hover .go::after{transform:translateX(4px)}
+.quiz{font-family:var(--mono);font-size:.76rem;color:#6B7890}
+/* Whole-course pages get a navy card, so they stand apart from the weekly ones. */
+a.card.course{background:var(--berkeley);border-color:var(--berkeley)}
+a.card.course::before{background:var(--gold)}
+a.card.course:hover,a.card.course:focus-visible{border-color:var(--gold)}
+a.card.course h2{color:#fff}
+a.card.course p{color:#DCE5F7}
+a.card.course .week{background:var(--gold);color:var(--berkeley)}
+a.card.course .mins{color:#fff;border-color:rgba(255,255,255,.45)}
+a.card.course .quiz{color:#B9C7E6}
+a.card.course .go{color:var(--gold)}
+/* ---------- note ---------- */
+.note{
+  background:linear-gradient(0deg, rgba(253,186,18,.07), rgba(253,186,18,.07)),var(--card);
+  border:1px solid #EAD9AC;border-radius:4px;padding:20px 24px;margin-bottom:56px;
+  font-size:.95rem;color:#3A4A63;
+}
+.note b{color:var(--berkeley)}
+/* ---------- footer ---------- */
+footer{
+  border-top:1px solid var(--line);padding:26px 0 44px;
+  font-size:.85rem;color:#6B7890;
+}
+/* ---------- motion ---------- */
+@media (prefers-reduced-motion: no-preference){
+  .rise{opacity:0;transform:translateY(14px);animation:rise .6s ease forwards}
+  @keyframes rise{to{opacity:1;transform:none}}
+  .d1{animation-delay:.05s}.d2{animation-delay:.12s}.d3{animation-delay:.19s}
+  .d4{animation-delay:.26s}.d5{animation-delay:.33s}.d6{animation-delay:.40s}
+  .d7{animation-delay:.47s}.d8{animation-delay:.54s}.d9{animation-delay:.61s}
+}
+@media (max-width:760px){
+  .grid{grid-template-columns:1fr}
+  .howto{grid-template-columns:1fr}
+  header{padding-top:40px}
+}
+
+/* ═══ MaCSS skin, aligned with macss.berkeley.edu ═══ */
+html,body{overflow-x:clip}
+.mast{background:var(--berkeley);margin:0 calc(50% - 50vw);padding:12px calc(50vw - 50%);display:flex;justify-content:space-between;align-items:baseline;gap:14px;flex-wrap:wrap;border-bottom:1px solid rgba(255,255,255,.14)}
+.mast .brand{color:#fff;font-family:var(--sans);font-size:.9rem;font-weight:600;letter-spacing:.01em}
+.mast .brand .uc{font-family:Georgia,"Times New Roman",serif;color:var(--gold);font-size:1.04rem;font-weight:700;margin-right:7px}
+.mast a{color:#fff;font-family:var(--sans);font-weight:600;font-size:.83rem;text-decoration:none;border-bottom:1.5px solid rgba(255,255,255,.35);border-radius:0}
+.mast a:hover{border-bottom-color:var(--gold);color:#fff;text-decoration:none}
+.mast a:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.wrap>header,.page>header{background:var(--berkeley);margin:0 calc(50% - 50vw);padding:30px calc(50vw - 50%) 28px;border-bottom:5px solid var(--gold);margin-bottom:40px}
+.wrap>header .eyebrow,.page>header .eyebrow{display:none}
+.wrap>header h1,.page>header h1{color:#fff;font-weight:800;letter-spacing:-.015em}
+.wrap>header .lede,.wrap>header .promise,.page>header .promise,.page>header .lede{color:rgba(255,255,255,.9)}
+.wrap>header .chip-line,.wrap>header .chip-outline,.page>header .chip-outline,.wrap>header .meta-chip.outline{border-color:rgba(255,255,255,.55);color:#fff;background:transparent}
+.rule,.goldrule,.gold-rule{display:none}
+.rise,.reveal,.fade{opacity:1!important;transform:none!important;animation:none!important}
+h2 .step{color:var(--berkeley)}
+footer{background:var(--berkeley);color:rgba(255,255,255,.85);margin:44px calc(50% - 50vw) 0;padding:20px calc(50vw - 50%) 26px;border-top:0}
+/* Cards for later weeks stay hidden until their week starts (see the script at the end). */
+.card[data-open]:not(.is-open){display:none}
+.empty{grid-column:1/-1;color:#51607A;font-size:.95rem;padding:4px 2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="mast"><span class="brand"><span class="uc">UC Berkeley</span>COMPSS 221 · Computing II</span><a href="https://macss.berkeley.edu/">macss.berkeley.edu</a></div>
+
+<header>
+  <p class="eyebrow">COMPSS 221 &middot; Computing II &middot; UC Berkeley</p>
+  <h1>Interactive Warmups</h1>
+  <p class="lede">
+    Short practice pages for the parts of this course that are easiest to get wrong:
+    which rows a query uses, what a model learns from which rows, and what a number
+    lets you claim. Each one runs in your browser; most take 10 to 15 minutes.
+  </p>
+  <div class="chips">
+    <span class="chip chip-gold" id="cardCount">Interactives</span>
+    <span class="chip chip-line">Short browser activities</span>
+    <span class="chip chip-line">Ungraded</span>
+  </div>
+</header>
+
+<section class="howto" aria-label="How to use these">
+  <div><b><span class="n">1</span>Pick your week</b>Open the page for the current week, before or after the lab. New pages appear here when their week starts.</div>
+  <div><b><span class="n">2</span>Predict, then check</b>Each page asks you to guess an answer before it shows you. Wrong guesses here cost nothing.</div>
+  <div><b><span class="n">3</span>Try it in the notebook</b>Most pages end with code you can paste into that week's workspace to see the same thing on your own machine.</div>
+</section>
+
+<main class="grid">
+  <a class="card course" href="https://macss-berkeley.github.io/compss-211a/">
+    <span class="meta"><span class="week">Refresher</span><span class="mins">look things up</span></span>
+    <h2>COMPSS 211A interactives</h2>
+    <p>Last semester's pages are still there: Git, the command line, data formats, SQL and pandas, web APIs, TF-IDF and embeddings, and the Python and pandas reference.</p>
+    <span class="quiz">includes: SQL practice &middot; pandas and SQL side by side &middot; skills checklist</span>
+    <span class="go">Open</span>
+  </a>
+
+  <a class="card" data-open="2027-02-01T00:00:00-08:00" href="interactives/week02-window-frames.html">
+    <span class="meta"><span class="week">Week 2</span><span class="mins">10–15 min</span></span>
+    <h2>Which rows does each row see?</h2>
+    <p>Window functions on twelve speeches: what <code>partition by</code> changes for <code>lag</code>, why a running count jumps on a tie, how <code>rows</code> and <code>range</code> frames differ, and a count that only uses the days before.</p>
+    <span class="quiz">pairs with: Week 2 lesson &middot; Lab 2 &middot; the Week 3 "as of" table</span>
+    <span class="go">Open</span>
+  </a>
+
+  <p class="empty" id="emptyNote" hidden>The weekly pages appear here when their week starts. The first one opens in Week 2.</p>
+</main>
+
+<aside class="note">
+  <b>About the data.</b> The pages use small made-up examples in the shape of the course
+  data, so the numbers are easy to check by hand. Nothing you do here is saved or graded,
+  and no page can change the files on your computer.
+</aside>
+
+<footer>
+  COMPSS 221 &middot; UC Berkeley &middot; CC BY 4.0 &middot; Runs in your browser. Ungraded.
+</footer>
+
+</div>
+<script>
+/* Show a week's cards from Monday 00:00 Pacific of that week. Add ?preview to the URL to see every card. */
+(function () {
+  var now = new Date();
+  var preview = /[?&]preview\b/.test(location.search);
+  document.querySelectorAll(".card[data-open]").forEach(function (card) {
+    if (preview || now >= new Date(card.getAttribute("data-open"))) card.classList.add("is-open");
+  });
+  var weekly = document.querySelectorAll("a.card.is-open").length;
+  document.getElementById("emptyNote").hidden = weekly > 0;
+  var shown = document.querySelectorAll("a.card:not([data-open]), a.card.is-open").length;
+  document.getElementById("cardCount").textContent = shown + (shown === 1 ? " interactive" : " interactives");
+})();
+</script>
+</body>
+</html>
