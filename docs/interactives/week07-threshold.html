@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Choose a classification threshold from the cost of a miss, the cost of a false alarm, and how many follow-ups staff can send. A confusion matrix and a cost curve update as you move the line.">
+<title>Where do you draw the line? · COMPSS 221</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Inter+Tight:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --berkeley:#002676; --ink:#1A1A1A; --paper:#FFFFFF; --card:#FFFFFF;
+    --gold:#FDBA12; --gold-soft:#FFF1CC; --blue-mid:#2A4D9B; --line:#DDDDDD;
+    --ok:#1E7D4E; --err:#B3403A; --code-bg:#0E1B45; --code-ink:#E8EDF6;
+    --found:#002676; --missed:#B3403A; --alarm:#E0A100; --alone:#C9CED8;
+    --serif:"Inter Tight","Inter",-apple-system,"Segoe UI",sans-serif;
+    --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+    --mono:"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *{ box-sizing:border-box; }
+  [hidden]{ display:none !important; }
+  html,body{ overflow-x:clip; }
+  body{ margin:0; color:var(--ink); background:var(--paper); font-family:var(--sans); font-size:16px; line-height:1.55; }
+  .wrap{ max-width:900px; margin:0 auto; padding:0 20px; }
+  a{ color:var(--blue-mid); }
+  code{ font-family:var(--mono); font-size:.88em; background:rgba(18,35,61,.06); padding:.08em .3em; border-radius:4px; }
+
+  .mast{ background:var(--berkeley); margin:0 calc(50% - 50vw); padding:12px calc(50vw - 50%); display:flex; justify-content:space-between; align-items:baseline; gap:14px; flex-wrap:wrap; }
+  .mast .brand{ color:#fff; font-size:.9rem; font-weight:600; }
+  .mast .brand .uc{ font-family:Georgia,"Times New Roman",serif; color:var(--gold); font-size:1.04rem; font-weight:700; margin-right:7px; }
+  .mast a{ color:#fff; font-weight:600; font-size:.83rem; text-decoration:none; border-bottom:1.5px solid rgba(255,255,255,.35); }
+  .mast a:hover{ border-bottom-color:var(--gold); }
+  .page-head{ background:var(--berkeley); margin:0 calc(50% - 50vw) 30px; padding:26px calc(50vw - 50%); border-bottom:5px solid var(--gold); color:#fff; }
+  .page-head h1{ font-family:var(--serif); font-weight:800; font-size:clamp(2rem,5vw,2.7rem); line-height:1.1; margin:0 0 12px; letter-spacing:-.015em; }
+  .page-head .promise{ margin:0 0 14px; max-width:64ch; color:rgba(255,255,255,.9); }
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; }
+  .chip{ display:inline-block; font-size:.78rem; font-weight:600; padding:5px 12px; border-radius:3px; line-height:1.2; }
+  .chip-gold{ background:var(--gold); color:var(--berkeley); }
+  .chip-outline{ border:1px solid rgba(255,255,255,.55); color:#fff; }
+
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:4px; box-shadow:0 1px 2px rgba(18,35,61,.05),0 8px 24px rgba(18,35,61,.06); padding:22px; margin:0 0 22px; }
+  .card h2{ font-family:var(--serif); font-weight:650; color:var(--berkeley); font-size:1.35rem; margin:0 0 6px; line-height:1.2; }
+  .hint{ font-size:.9rem; color:#51617B; margin:0 0 14px; max-width:70ch; }
+  .step{ display:inline-flex; width:24px; height:24px; border-radius:50%; background:var(--berkeley); color:#fff; font-size:.78rem; align-items:center; justify-content:center; margin-right:8px; vertical-align:2px; }
+  .brief{ background:var(--gold-soft); border-radius:4px; padding:10px 14px; margin:0 0 16px; font-size:.93rem; }
+
+  /* the strip of 100 people */
+  svg.strip{ width:100%; height:auto; display:block; touch-action:none; cursor:ew-resize; user-select:none; }
+  svg text{ font-family:var(--sans); font-size:11px; fill:#51617B; }
+  svg .qlabel{ font-size:12px; font-weight:600; }
+  .legend{ display:flex; flex-wrap:wrap; gap:6px 16px; font-size:.8rem; color:#51617B; margin:8px 0 0; }
+  .legend span::before{ content:""; display:inline-block; width:11px; height:11px; margin-right:6px; vertical-align:-1px; border-radius:50%; }
+  .legend .k-found::before{ background:var(--found); }
+  .legend .k-missed::before{ background:var(--missed); }
+  .legend .k-alarm::before{ background:var(--alarm); }
+  .legend .k-alone::before{ background:#fff; border:1.5px solid var(--alone); }
+
+  /* sliders */
+  .sliders{ display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:18px 0 12px; }
+  .sl{ border:1px solid var(--line); border-radius:4px; padding:10px 12px; background:#FAFAFA; }
+  .sl label{ display:block; font-size:.8rem; font-weight:600; color:#3B4A63; margin-bottom:2px; }
+  .sl output{ display:block; font-family:var(--mono); font-size:1.15rem; font-weight:500; color:var(--berkeley); }
+  .sl input{ width:100%; accent-color:var(--berkeley); }
+  .sl .sub{ font-size:.76rem; color:#6B7890; }
+  .presets{ display:flex; flex-wrap:wrap; gap:8px; }
+  .btn{ font:600 .84rem var(--sans); padding:7px 12px; border:1.5px solid var(--berkeley); border-radius:3px; background:#fff; color:var(--berkeley); cursor:pointer; }
+  .btn:hover{ background:#EEF2FA; }
+  .btn.solid{ background:var(--berkeley); color:#fff; }
+  .btn.solid:hover{ background:var(--blue-mid); }
+  .btn:focus-visible, input:focus-visible, .opt:focus-visible, svg.strip:focus-visible{ outline:2px solid var(--gold); outline-offset:2px; }
+
+  /* confusion matrix */
+  .result{ display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:20px; align-items:start; }
+  table.cm{ border-collapse:separate; border-spacing:6px; width:100%; font-size:.88rem; }
+  table.cm th{ font-size:.74rem; font-weight:600; color:#51617B; text-align:center; padding:2px 4px; }
+  table.cm th.rowh{ text-align:right; width:24%; }
+  table.cm td{ border-radius:4px; padding:10px 8px; text-align:center; border:1px solid var(--line); }
+  table.cm td b{ display:block; font-family:var(--mono); font-size:1.4rem; font-weight:500; line-height:1.2; }
+  table.cm td .what{ font-size:.76rem; font-weight:600; text-transform:uppercase; letter-spacing:.05em; }
+  table.cm td .cost{ font-family:var(--mono); font-size:.78rem; color:#51617B; }
+  td.c-found{ background:#E9EEF8; } td.c-found .what{ color:var(--found); }
+  td.c-missed{ background:#FBECEB; } td.c-missed .what{ color:var(--missed); }
+  td.c-alarm{ background:#FFF4D6; } td.c-alarm .what{ color:#8A6400; }
+  td.c-alone{ background:#F6F7F9; } td.c-alone .what{ color:#6B7890; }
+  .stats{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .stat{ border:1px solid var(--line); border-radius:4px; padding:8px 10px; }
+  .stat .k{ font-size:.74rem; font-weight:600; color:#51617B; }
+  .stat .v{ font-family:var(--mono); font-size:1.25rem; color:var(--berkeley); }
+  .stat .s{ font-size:.74rem; color:#6B7890; line-height:1.3; }
+  .stat.big, .stat.wide{ grid-column:1/-1; }
+  .stat.big{ background:var(--berkeley); border-color:var(--berkeley); }
+  .stat.big .k{ color:#DCE5F7; } .stat.big .v{ color:var(--gold); font-size:1.6rem; } .stat.big .s{ color:#B9C7E6; }
+  .stat.over{ border-color:var(--err); background:#FBECEB; } .stat.over .v{ color:var(--err); }
+  .verdict{ margin:16px 0 0; padding:12px 14px; border-left:4px solid var(--gold); background:#FFFBF0; font-size:.93rem; }
+  .verdict p{ margin:.25em 0; }
+  .verdict .warn{ color:var(--err); }
+  svg.curve{ width:100%; height:auto; display:block; margin:18px 0 0; }
+
+  /* questions */
+  .q{ border-top:1px solid var(--line); padding:16px 0 4px; }
+  .q:first-of-type{ border-top:0; padding-top:4px; }
+  .q h3{ font-family:var(--serif); font-size:1.05rem; color:var(--berkeley); margin:0 0 6px; }
+  .opts{ display:flex; flex-wrap:wrap; gap:8px; }
+  .opt{ font:500 .88rem var(--sans); padding:7px 14px; border:1.5px solid var(--line); background:#fff; border-radius:3px; cursor:pointer; text-align:left; }
+  .opt:hover{ border-color:var(--blue-mid); }
+  .opt.right{ border-color:var(--ok); background:#E8F4EE; color:var(--ok); }
+  .opt.wrong{ border-color:var(--err); background:#FBECEB; color:var(--err); }
+  .answer{ margin:10px 0 6px; font-size:.93rem; }
+  pre.code{ background:var(--code-bg); color:var(--code-ink); font:.84rem/1.5 var(--mono); padding:14px 16px; border-radius:4px; overflow-x:auto; margin:0; }
+  .recap ul{ margin:.3em 0 0; padding-left:1.2em; }
+  .recap li{ margin:.35em 0; }
+  footer{ background:var(--berkeley); color:rgba(255,255,255,.85); margin:44px calc(50% - 50vw) 0; padding:20px calc(50vw - 50%) 26px; font-size:.85rem; }
+  footer a{ color:#fff; }
+  @media (max-width:720px){
+    .sliders{ grid-template-columns:1fr; }
+    .result{ grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="mast"><span class="brand"><span class="uc">UC Berkeley</span>COMPSS 221 · Computing II</span><a href="../">All interactives</a></div>
+
+<header class="page-head">
+  <h1>Where do you draw the line?</h1>
+  <p class="promise">A classifier gives each person a chance. Someone still has to decide above which chance to act. Here you set that threshold from three things: what a miss costs, what a false alarm costs, and how many people the staff can actually contact.</p>
+  <div class="chips">
+    <span class="chip chip-gold">Week 7</span>
+    <span class="chip chip-outline">10–15 min</span>
+    <span class="chip chip-outline">pairs with: Week 7 lesson · Lab 7</span>
+  </div>
+</header>
+
+<section class="card" aria-labelledby="h-line">
+  <h2 id="h-line"><span class="step">1</span>Move the line</h2>
+  <p class="brief"><b>The survey team from Lab 7.</b> 100 respondents skipped the income question. A logistic regression gives each one a chance of earning over $50,000, and the chances are calibrated. The team sends a short follow-up to everyone at or above the threshold. Missing someone who earns over $50,000 costs more than a follow-up sent to someone who doesn't.</p>
+  <p class="hint">Each dot is one respondent, placed by their chance. The top row earns over $50,000; the bottom row doesn't. Drag across the picture, or use the first slider, to move the threshold.</p>
+  <svg class="strip" id="strip" role="img" aria-label="100 respondents by predicted chance, split by the threshold"></svg>
+  <div class="legend"><span class="k-found">found: follow-up, earns over $50k</span><span class="k-missed">missed: no follow-up, earns over $50k</span><span class="k-alarm">false alarm: follow-up, doesn't</span><span class="k-alone">left alone</span></div>
+
+  <div class="sliders">
+    <div class="sl">
+      <label for="t">Threshold</label>
+      <output id="tOut" for="t"></output>
+      <input type="range" id="t" min="0" max="1" step="0.01">
+      <div class="sub">Follow up when the chance is at least this.</div>
+    </div>
+    <div class="sl">
+      <label for="r">A miss costs … false alarms</label>
+      <output id="rOut" for="r"></output>
+      <input type="range" id="r" min="1" max="10" step="1">
+      <div class="sub">Lab 7 uses 3: a miss costs as much as three needless follow-ups.</div>
+    </div>
+    <div class="sl">
+      <label for="staff">Follow-ups staff can send</label>
+      <output id="staffOut" for="staff"></output>
+      <input type="range" id="staff" min="5" max="100" step="5">
+      <div class="sub">Per 100 respondents. 100 means no limit.</div>
+    </div>
+  </div>
+  <div class="presets">
+    <button class="btn" data-preset="half">0.50, what <code>predict()</code> uses</button>
+    <button class="btn" data-preset="cost">The cost line</button>
+    <button class="btn" data-preset="staff">The staff line</button>
+    <button class="btn solid" data-preset="use">The higher of the two</button>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="h-cost">
+  <h2 id="h-cost"><span class="step">2</span>What this line costs</h2>
+  <div class="result">
+    <table class="cm" aria-label="Confusion matrix at the current threshold">
+      <thead><tr><th></th><th>Follow-up</th><th>No follow-up</th></tr></thead>
+      <tbody>
+        <tr><th class="rowh" scope="row">Earns over $50k</th>
+          <td class="c-found"><span class="what">Found</span><b id="cFound"></b><span class="cost">no cost</span></td>
+          <td class="c-missed"><span class="what">Missed</span><b id="cMissed"></b><span class="cost" id="cMissedCost"></span></td></tr>
+        <tr><th class="rowh" scope="row">Doesn't</th>
+          <td class="c-alarm"><span class="what">False alarm</span><b id="cAlarm"></b><span class="cost" id="cAlarmCost"></span></td>
+          <td class="c-alone"><span class="what">Left alone</span><b id="cAlone"></b><span class="cost">no cost</span></td></tr>
+      </tbody>
+    </table>
+    <div class="stats">
+      <div class="stat big"><div class="k">Cost per 100 respondents</div><div class="v" id="sCost"></div><div class="s" id="sCostSub"></div></div>
+      <div class="stat wide" id="statSent"><div class="k">Follow-ups sent</div><div class="v" id="sSent"></div><div class="s" id="sSentSub"></div></div>
+      <div class="stat"><div class="k">Precision</div><div class="v" id="sPrec"></div><div class="s">of those contacted, the share who earn over $50k</div></div>
+      <div class="stat"><div class="k">Recall</div><div class="v" id="sRec"></div><div class="s">of those who earn over $50k, the share contacted</div></div>
+    </div>
+  </div>
+  <div class="verdict" id="verdict" aria-live="polite"></div>
+  <svg class="curve" id="curve" role="img" aria-label="Cost per 100 respondents at every threshold"></svg>
+</section>
+
+<section class="card" aria-labelledby="h-qs">
+  <h2 id="h-qs"><span class="step">3</span>Predict, then check</h2>
+  <p class="hint">Pick an answer before you look. <b>Show it above</b> sets the sliders so you can see it.</p>
+  <div id="questions"></div>
+</section>
+
+<section class="card recap" aria-labelledby="h-recap">
+  <h2 id="h-recap">What to remember</h2>
+  <ul>
+    <li>A threshold is a decision, not part of the model. <code>predict()</code> uses 0.5, which is only right when a miss and a false alarm cost the same.</li>
+    <li>If a miss costs <i>r</i> times a false alarm, a follow-up pays when <i>r</i> × chance &gt; 1 − chance, so the cost line sits at 1 / (1 + <i>r</i>): 0.25 for Lab 7's 3-to-1.</li>
+    <li>That rule needs calibrated chances. If a model's numbers run high or low, find the line by counting costs on the training rows, as in Lab 7.</li>
+    <li>The staff line is the lowest threshold that flags no more people than staff can contact: the top <i>N</i> chances. Use whichever line is higher.</li>
+    <li>When staff is the limit, only the order of the chances decides who gets a follow-up. The cost ratio then tells you what the shortage of staff costs.</li>
+    <li>Report precision and recall at the threshold you chose, and say which threshold that was.</li>
+  </ul>
+</section>
+
+<section class="card" aria-labelledby="h-lab">
+  <h2 id="h-lab">Add a staff limit in Lab 7</h2>
+  <p class="hint">Paste this after step 4a of Lab 7. It uses the lab's <code>lr_oof</code>, <code>costs</code>, <code>THRESHOLDS</code> and <code>best_threshold</code>. On the lab's training rows, with 30 follow-ups per 100, the staff line is 0.77 and the cost rises from 31.6 to 73.8 per 100.</p>
+  <pre class="code">STAFF = 30  # follow-ups the team can send per 100 workers
+flagged_per_100 = pd.Series({t: 100 * (lr_oof &gt;= t).mean() for t in THRESHOLDS})
+staff_line = float(flagged_per_100[flagged_per_100 &lt;= STAFF].index.min())
+line = max(best_threshold, staff_line)
+print(f"cost line {best_threshold:.2f}, staff line {staff_line:.2f}: use {line:.2f}, "
+      f"flag {flagged_per_100[line]:.0f} per 100, cost {costs[line]:.1f} per 100")</pre>
+</section>
+
+<footer>COMPSS 221 · UC Berkeley · CC BY 4.0 · Runs in your browser. Ungraded. · <a href="../">All COMPSS 221 interactives</a></footer>
+</div>
+
+<script type="module">
+import { PEOPLE, GRID, confusion, cost, cheapest, capacityThreshold } from "./week07-threshold/model.mjs";
+
+const state = { t: 0.5, r: 3, staff: 100 };
+const $ = (id) => document.getElementById(id);
+const f2 = (x) => x === null ? "–" : x.toFixed(2);
+const costLine = () => cheapest(state.r).t;
+const staffLine = () => capacityThreshold(state.staff);
+const useLine = () => Math.max(costLine(), staffLine());
+
+/* ---------- controls ---------- */
+for (const key of ["t", "r", "staff"]) {
+  $(key).addEventListener("input", (e) => { state[key] = Number(e.target.value); render(); });
+}
+document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+  const p = b.dataset.preset;
+  state.t = p === "half" ? 0.5 : p === "cost" ? costLine() : p === "staff" ? staffLine() : useLine();
+  render();
+}));
+
+/* ---------- the strip ---------- */
+const SW = 860, SL = 20, SR = 20, DOT = 5.5, STEP = 12.5, MID = 34;
+const sx = (c) => SL + c * (SW - SL - SR);
+// Stack the dots: exact x by chance, lifted away from the middle when they would overlap.
+const placed = { 1: [], 0: [] };
+const levelOf = new Map();
+for (const p of [...PEOPLE].sort((a, b) => a.chance - b.chance)) {
+  const row = placed[p.over_50k];
+  let k = 0;
+  while (row.some((q) => q.k === k && Math.abs(sx(q.chance) - sx(p.chance)) < 2 * DOT + 1)) k++;
+  row.push({ chance: p.chance, k });
+  levelOf.set(p.id, k);
+}
+const maxLevel = Math.max(...levelOf.values());
+const half = MID + (maxLevel + 1) * STEP;
+const SH = 2 * half + 30;
+const axisY = half;
+
+function outcome(p, t) {
+  const flagged = p.chance >= t - 1e-9;
+  if (p.over_50k) return flagged ? "found" : "missed";
+  return flagged ? "alarm" : "alone";
+}
+
+function renderStrip() {
+  const t = state.t, c = confusion(t);
+  let g = "";
+  // the side that gets a follow-up
+  g += `<rect x="${sx(t)}" y="6" width="${Math.max(0, sx(1) - sx(t))}" height="${SH - 36}" fill="#FDBA12" fill-opacity=".09"/>`;
+  // the staff line, where the staff runs out
+  if (state.staff < 100) {
+    const s = staffLine();
+    g += `<rect x="${sx(0)}" y="6" width="${sx(s) - sx(0)}" height="${SH - 36}" fill="#B3403A" fill-opacity=".05"/>`;
+    g += `<line x1="${sx(s)}" x2="${sx(s)}" y1="6" y2="${SH - 30}" stroke="#B3403A" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+    g += `<text x="${sx(s) - 6}" y="${SH - 34}" text-anchor="end" fill="#B3403A">staff runs out below ${s.toFixed(2)}</text>`;
+  }
+  g += `<line x1="${sx(0)}" x2="${sx(1)}" y1="${axisY}" y2="${axisY}" stroke="#DDD"/>`;
+  g += `<text x="${SL}" y="16" class="qlabel" fill="#002676">earns over $50k</text><text x="${SL}" y="${SH - 34}" class="qlabel">doesn't</text>`;
+  // quadrant counts
+  g += `<text x="${sx(t) - 8}" y="16" text-anchor="end" class="qlabel" fill="#B3403A">missed ${c.misses}</text>`;
+  g += `<text x="${sx(t) + 8}" y="16" class="qlabel" fill="#002676">found ${c.found}</text>`;
+  g += `<text x="${sx(t) + 8}" y="${SH - 34}" class="qlabel" fill="#8A6400">false alarm ${c.falseAlarms}</text>`;
+  if (state.staff === 100) g += `<text x="${sx(t) - 8}" y="${SH - 34}" text-anchor="end" class="qlabel">left alone ${c.leftAlone}</text>`;
+  const fill = { found: "#002676", missed: "#B3403A", alarm: "#E0A100", alone: "#fff" };
+  for (const p of PEOPLE) {
+    const k = levelOf.get(p.id);
+    const y = p.over_50k ? axisY - MID / 2 - k * STEP : axisY + MID / 2 + k * STEP;
+    const o = outcome(p, t);
+    g += `<circle cx="${sx(p.chance)}" cy="${y}" r="${DOT}" fill="${fill[o]}" stroke="${o === "alone" ? "#B5BCC9" : fill[o]}" stroke-width="1.3"><title>Respondent ${p.id}: chance ${p.chance.toFixed(3)}, ${p.over_50k ? "earns" : "doesn't earn"} over $50k</title></circle>`;
+  }
+  // the threshold
+  g += `<line x1="${sx(t)}" x2="${sx(t)}" y1="2" y2="${SH - 26}" stroke="#002676" stroke-width="2.5"/>`;
+  g += `<rect x="${sx(t) - 22}" y="${SH - 24}" width="44" height="18" rx="3" fill="#FDBA12"/><text x="${sx(t)}" y="${SH - 11}" text-anchor="middle" fill="#002676" style="font-weight:700;font-family:var(--mono)">${t.toFixed(2)}</text>`;
+  for (let v = 0; v <= 1.0001; v += 0.25) if (Math.abs(v - t) > 0.06) g += `<text x="${sx(v)}" y="${SH - 11}" text-anchor="middle">${v.toFixed(2)}</text>`;
+  const svg = $("strip");
+  svg.setAttribute("viewBox", `0 0 ${SW} ${SH}`);
+  svg.innerHTML = g;
+}
+// Drag across the strip to move the threshold.
+(function drag() {
+  const svg = $("strip");
+  let down = false;
+  const setFrom = (e) => {
+    const box = svg.getBoundingClientRect();
+    const x = ((e.clientX - box.left) / box.width) * SW;
+    state.t = Math.min(1, Math.max(0, Math.round(((x - SL) / (SW - SL - SR)) * 100) / 100));
+    render();
+  };
+  svg.addEventListener("pointerdown", (e) => { down = true; svg.setPointerCapture(e.pointerId); setFrom(e); });
+  svg.addEventListener("pointermove", (e) => { if (down) setFrom(e); });
+  svg.addEventListener("pointerup", () => { down = false; });
+})();
+
+/* ---------- the matrix and numbers ---------- */
+function renderNumbers() {
+  const c = confusion(state.t), total = cost(state.t, state.r);
+  $("cFound").textContent = c.found;
+  $("cMissed").textContent = c.misses;
+  $("cAlarm").textContent = c.falseAlarms;
+  $("cAlone").textContent = c.leftAlone;
+  $("cMissedCost").textContent = `${c.misses} × ${state.r} = ${c.misses * state.r}`;
+  $("cAlarmCost").textContent = `${c.falseAlarms} × 1 = ${c.falseAlarms}`;
+  $("sCost").textContent = total;
+  $("sCostSub").textContent = `${c.misses * state.r} from misses, ${c.falseAlarms} from false alarms`;
+  $("sSent").textContent = c.flagged;
+  $("sSentSub").textContent = state.staff < 100 ? `staff can send ${state.staff}` : "no staff limit";
+  $("statSent").classList.toggle("over", c.flagged > state.staff);
+  $("sPrec").textContent = f2(c.precision);
+  $("sRec").textContent = f2(c.recall);
+
+  const cl = costLine(), sl = staffLine(), use = useLine();
+  const out = [];
+  out.push(`<p><b>Cost line:</b> ${cl.toFixed(2)}, the cheapest threshold at ${state.r}-to-1 on these 100 people. The rule 1 / (1 + ${state.r}) gives ${(1 / (1 + state.r)).toFixed(2)}.</p>`);
+  if (state.staff < 100) out.push(`<p><b>Staff line:</b> ${sl.toFixed(2)}, the lowest threshold that flags no more than ${state.staff} people.</p>`);
+  out.push(`<p><b>Use ${use.toFixed(2)}</b>${state.staff < 100 && sl > cl ? ": staff is the limit here, not cost" : state.staff < 100 ? ": there is enough staff for the cost line" : ""}. It costs ${cost(use, state.r)} per 100.${Math.abs(state.t - use) < 1e-9 ? " That is where the line is now." : ""}</p>`);
+  if (c.flagged > state.staff) out.push(`<p class="warn">At ${state.t.toFixed(2)} you flag ${c.flagged} people but staff can contact only ${state.staff}. ${c.flagged - state.staff} of them would get no follow-up after all, and the threshold does not say which.</p>`);
+  $("verdict").innerHTML = out.join("");
+}
+
+/* ---------- the cost curve ---------- */
+function renderCurve() {
+  const W = 860, H = 230, L = 46, R = 16, T = 14, B = 34;
+  const costs = GRID.map((t) => cost(t, state.r));
+  const ymax = Math.max(...costs);
+  const x = (t) => L + t * (W - L - R);
+  const y = (v) => T + (1 - v / ymax) * (H - T - B);
+  let g = "";
+  if (state.staff < 100) {
+    const sl = staffLine();
+    g += `<rect x="${x(0)}" y="${T}" width="${x(sl) - x(0)}" height="${H - T - B}" fill="#B3403A" fill-opacity=".07"/>`;
+    g += `<text x="${x(0) + 6}" y="${T + 14}" fill="#B3403A">more follow-ups than staff can send</text>`;
+  }
+  for (const v of [0, Math.round(ymax / 2), ymax]) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#EEE"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  for (let v = 0; v <= 1.0001; v += 0.1) g += `<text x="${x(v)}" y="${H - B + 16}" text-anchor="middle">${v.toFixed(1)}</text>`;
+  g += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle">threshold</text>`;
+  g += `<text x="12" y="${T + (H - T - B) / 2}" text-anchor="middle" transform="rotate(-90 12 ${T + (H - T - B) / 2})">cost per 100</text>`;
+  g += `<polyline fill="none" stroke="#2A4D9B" stroke-width="2" points="${GRID.map((t, i) => `${x(t)},${y(costs[i])}`).join(" ")}"/>`;
+  const rule = 1 / (1 + state.r);
+  g += `<line x1="${x(rule)}" x2="${x(rule)}" y1="${T}" y2="${H - B}" stroke="#888" stroke-dasharray="3 3"/><text x="${x(rule) + 4}" y="${H - B - 6}" fill="#666">1/(1+${state.r})</text>`;
+  const cl = costLine();
+  g += `<circle cx="${x(cl)}" cy="${y(cost(cl, state.r))}" r="5" fill="#fff" stroke="#2A4D9B" stroke-width="2"><title>cost line ${cl.toFixed(2)}</title></circle>`;
+  g += `<line x1="${x(state.t)}" x2="${x(state.t)}" y1="${T}" y2="${H - B}" stroke="#002676" stroke-width="2"/>`;
+  g += `<circle cx="${x(state.t)}" cy="${y(cost(state.t, state.r))}" r="6" fill="#FDBA12" stroke="#002676" stroke-width="2"/>`;
+  const svg = $("curve");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = g;
+}
+
+function render() {
+  $("t").value = state.t; $("tOut").textContent = state.t.toFixed(2);
+  $("r").value = state.r; $("rOut").textContent = `${state.r} ×`;
+  $("staff").value = state.staff; $("staffOut").textContent = state.staff === 100 ? "no limit" : state.staff;
+  renderStrip();
+  renderNumbers();
+  renderCurve();
+}
+
+/* ---------- questions ---------- */
+const QUESTIONS = [
+  {
+    title: "The usual threshold",
+    ask: "At 0.50 with Lab 7's 3-to-1 cost, there are 10 misses and 10 false alarms. Which costs the team more?",
+    options: ["The false alarms", "They cost the same", "The misses, three times as much"],
+    right: 2,
+    why: "The misses cost 10 × 3 = 30 and the false alarms 10 × 1 = 10, for 40 per 100. Equal counts are not equal costs. Lowering the line swaps expensive misses for cheap false alarms.",
+    set: { t: 0.5, r: 3, staff: 100 },
+  },
+  {
+    title: "The cost line",
+    ask: "The chances are calibrated. At 3-to-1, about where is the cheapest threshold?",
+    options: ["About 0.75", "0.50", "About 0.25"],
+    right: 2,
+    why: "A follow-up to someone with chance p saves 3p in expected misses and costs 1 − p in expected false alarms. It pays when 3p &gt; 1 − p, so when p &gt; 0.25. On these 100 people the cheapest is 0.26: 68 follow-ups, 47 of the 50 found, 30 per 100 instead of 40. Precision falls from 0.80 to 0.69, and that is the right trade at this cost.",
+    set: { t: 0.26, r: 3, staff: 100 },
+  },
+  {
+    title: "Misses get dearer",
+    ask: "The team now says a miss costs 9 times a false alarm. Where does the cost line go?",
+    options: ["Up, to about 0.9", "It stays near 0.25", "Down, to about 0.1"],
+    right: 2,
+    why: "1 / (1 + 9) = 0.10; here the cheapest is 0.11. The team contacts 84 people and finds all 50. The dearer a miss, the lower the line.",
+    set: { t: 0.11, r: 9, staff: 100 },
+  },
+  {
+    title: "Not enough staff",
+    ask: "Back at 3-to-1, but staff can send only 30 follow-ups per 100. The cost line flags 68. What should the team do?",
+    options: ["Keep 0.26 and contact whichever 30 reply first", "Raise the line until 30 are flagged: the 30 highest chances", "Go back to 0.50"],
+    right: 1,
+    why: "The staff line here is 0.75: the 30 highest chances. Any other 30 would include people less likely to earn over $50,000. The cost goes up to 72 per 100: that is the price of having 30 slots instead of 68.",
+    set: { t: 0.75, r: 3, staff: 30 },
+  },
+  {
+    title: "Does the cost still matter?",
+    ask: "Keep 30 follow-ups and raise the cost of a miss from 3 to 9. Where should the line go now?",
+    options: ["Lower, as in question 3", "It stays at 0.75"],
+    right: 1,
+    why: "The 30 highest chances are the same 30 people whatever a miss costs, so the line stays at 0.75. When staff is the limit, only the order of the chances matters, which is what ROC-AUC measures; calibration matters less. The cost ratio now tells you what the shortage costs: 210 per 100 instead of 34 with enough staff. That is an argument for more staff.",
+    set: { t: 0.75, r: 9, staff: 30 },
+  },
+];
+
+const qbox = $("questions");
+QUESTIONS.forEach((q, qi) => {
+  const div = document.createElement("div");
+  div.className = "q";
+  div.innerHTML = `<h3>${qi + 1}. ${q.title}</h3><p>${q.ask}</p>
+    <div class="opts">${q.options.map((o, i) => `<button class="opt" data-i="${i}">${o}</button>`).join("")}</div>
+    <div class="answer" hidden><p></p><button class="btn solid">Show it above</button></div>`;
+  const answer = div.querySelector(".answer");
+  div.querySelectorAll(".opt").forEach((b) => b.addEventListener("click", () => {
+    const i = Number(b.dataset.i);
+    div.querySelectorAll(".opt").forEach((x) => x.classList.remove("right", "wrong"));
+    b.classList.add(i === q.right ? "right" : "wrong");
+    div.querySelectorAll(".opt")[q.right].classList.add("right");
+    answer.querySelector("p").innerHTML = (i === q.right ? "<b>Right.</b> " : "<b>Not quite.</b> ") + q.why;
+    answer.hidden = false;
+  }));
+  answer.querySelector(".btn").addEventListener("click", () => {
+    Object.assign(state, q.set);
+    render();
+    $("h-line").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  qbox.appendChild(div);
+});
+
+render();
+</script>
+</body>
+</html>
